@@ -215,6 +215,7 @@ SOFTWARE.
       list.push('lua/normalize2.lua');
       list.push('lua/random.lua');
       list.push('lua/storage.lua');
+      list.push('lua/threads.lua');
       list.push('11.5/love.wasm');
       var loaded = 0;
       var cache = {};

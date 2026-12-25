@@ -16,7 +16,3 @@ make run
 ```
 
 Open your browser on `http://127.0.0.1:7777` and enjoy!
-
-## Limitations
-
-- Audio is currently not supported.
