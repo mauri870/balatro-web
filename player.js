@@ -26,8 +26,36 @@ SOFTWARE.
 */
 
 (function() {
-  var Player = {};
+  // DOM
+  var script = document.currentScript;
+  var canvas = document.getElementById('canvas');
+  if (!canvas) {
+    canvas = document.createElement('CANVAS');
+    canvas.id = 'canvas';
+    script.parentNode.insertBefore(canvas, script);
+  }
+  canvas.oncontextmenu = function () {
+    event.preventDefault();
+  }
+  
+  var spinner = document.getElementById('spinner');
+  if (!spinner) {
+    spinner = document.createElement('DIV');
+    spinner.id = 'spinner';
+    script.parentNode.after(spinner, script);
+  }
+  spinner.className = 'pending';
 
+  // Actual player object
+  var Player = {};
+  window.Player = Player;
+  
+  Player.version = '11.5';
+  Player.cache = true;
+  Player.arg = [];
+  Player.uri = 'nogame.love';
+  
+  // Opens the IndexedDB connection
   var indexedDB = window.indexedDB || window.mozIndexedDB || window.webkitIndexedDB || window.msIndexedDB;
   Player.openDB = function () {
     return new Promise(function (resolve, reject) {
@@ -63,6 +91,7 @@ SOFTWARE.
     });
   }
 
+  // Deletes a stored IndexedDB package
   Player.deletePkg = function (uri) {
     // Delete the store package from cache
     return new Promise(function (resolve, reject) {
@@ -83,6 +112,7 @@ SOFTWARE.
     });
   }
   
+  // Deletes all stored IndexedDB packages
   Player.deletePkgs = function () {
     return new Promise(function (resolve, reject) {
       var req = indexedDB.deleteDatabase('PACKAGES');
@@ -95,6 +125,7 @@ SOFTWARE.
     });
   }
   
+  // Stores binary data into an IndexedDB package
   Player.storePkg = function(uri, data) {
     return new Promise(function (resolve, reject) {
       Player.openDB()
@@ -114,6 +145,7 @@ SOFTWARE.
     });
   }
   
+  // Reads the cached IndexedDB package
   Player.readPkg = function (uri) {
     return new Promise(function (resolve, reject) {
       Player.openDB()
@@ -134,24 +166,25 @@ SOFTWARE.
     });
   }
 
-  Player.fetchPkg = function(uri, nocache, love) {
+  // Fetches the package
+  Player.requestPkg = function(uri) {
     return new Promise(function (resolve, reject) {
       var data;
       Player.readPkg(uri)
-        .then (function (cache) {
-          data = cache;
+        .then (function (raw) {
+          data = raw;
         })
         .catch (function(e) {
           console.warn(e);
         })
         .finally(function () {
-          if (data && !nocache) {
-            resolve(data);
+          if (data && Player.cache) {
+            resolve({ data: data, name: uri });
             return;
           }
           // Fetch the package remotely
           console.log('fetching:'+uri);
-          fetch(uri)
+          fetch(uri, { credentials: "same-origin" })
             .then(function (res) {
               if (!res.ok)
                 return reject('Could not fetch the love package');
@@ -159,7 +192,7 @@ SOFTWARE.
             })
             .then(function (data) {
               data = new Uint8Array(data);
-              if (love) {
+              if (uri.endsWith('.love') || uri.endsWith('.zip')) {
                 // Check if the header is a valid ZIP archive
                 var head = [80,75,3,4];
                 for (var i = 0; i < head.length; i++)
@@ -168,23 +201,25 @@ SOFTWARE.
               }
               // Cache remote package for subsequent requests
               Player.storePkg(uri, data);
-              resolve(data);
+              resolve({ data: data, name: uri });
             });
         });
     });
   }
-
-  Player.fetchPkgs = function(uri, nocache) {
+  
+  // Fetches all required packages
+  Player.requestPkgs = function(uri) {
     return new Promise(function (resolve, reject) {
       var list = [ uri ];
       list.push('lua/normalize1.lua');
       list.push('lua/normalize2.lua');
+      list.push('11.5/love.wasm');
       var loaded = 0;
       var cache = {};
-      for (let i = 0; i < list.length; i++) {
-        Player.fetchPkg(list[i], nocache, i == 0)
-          .then(function (raw) {
-            cache[list[i]] = raw;
+      for (var i = 0; i < list.length; i++) {
+        Player.requestPkg(list[i])
+          .then(function (pkg) {
+            cache[pkg.name] = pkg.data;
             loaded ++;
             if (list.length == loaded)
               resolve(cache);
@@ -195,236 +230,120 @@ SOFTWARE.
       }
     });
   }
+  
+  // Appends and loads a script element
+  Player.script = function(uri, func) {
+    var s = document.createElement('script');
+    s.type = 'text/javascript';
+    s.src = uri;
+    s.async = true;
+    s.onload = func;
+    document.body.appendChild(s);
+  }
 
-  Player.runPkgs = function(uri, cache, arg, canvas, ops) {
-    return new Promise(function (resolve, reject) {
-      ops.base = ops.version + '/' + ((ops.compat) ? 'compat' : 'release');
-/*
-      var prefetch = [ 'love.wasm', 'love.js', 'love.worker.js' ];
-      for (var i = 0; i < prefetch.length; i++) {
-        var file = prefetch[i];
-        var elink = document.createElement('link');
-        elink.rel = 'preload';
-        elink.href = ops.base+'/'+file;
-        elink.crossOrigin = 'anonymous';
-        elink.as = 'script';
-        elink.type = 'application/javascript';
-        if (file.endsWith('.wasm')) {
-          elink.as = 'fetch';
-          elink.type = 'application/wasm';
-        }
-        document.head.appendChild(elink);
-      }
-*/
-      //var pkg = 'game.love';
-      var Module = {};
+  // Runs the requested package
+  Player.start = function (uri, arg) {    
+    spinner.className = 'loading';
+    uri = uri || Player.uri;
+    arg = arg || Player.arg;
+    Player.uri = uri;
+    Player.arg = arg;
 
-      var data = cache[uri];
-      var mem = (navigator.deviceMemory || 1)*1e+9;
-      Module.INITIAL_MEMORY = Math.min(4*data.length + 2e+7, mem);
-      Module.canvas = canvas;
-      Module.printErr = window.onerror;
-      Module.arguments = arg;
+    // prepare arguments
+    var vargs = arg.slice();
+    var pkg = uri.substring(uri.lastIndexOf('/') + 1);
+    vargs.unshift(pkg);
+    
+    Player.requestPkgs(uri)
+      .then(function (cache) {
+        var Module = window.Module || {};
+        window.Module = Module;
+        
+        if (Module.exit)
+          Module.exit(0);
 
-      Module.runWithFS = function () {
+        // allocate memory based on the system and package size
+        var memory = (navigator.deviceMemory || 1)*1e+9;
+        Module.INITIAL_MEMORY = Math.min(4*cache[uri].length + 2e+7, memory);
+        Module.canvas = canvas;
+        Module.warn = window.onerror;
+        Module.args = vargs;
+        Module.cache = cache;
+
         // import packages
-        Module.FS_createPath('/', '/usr/local/share/lua/5.1', true, true);
-        for (var file in cache) {
-          var data = cache[file];
-          Module.addRunDependency('fp '+file);
-          if (file == uri) {
-            // game
-            var ptr = Module.getMemory(data.length);
-            Module.HEAPU8.set(data, ptr);
-            Module.FS_createDataFile('/', arg[0], data, true, true, true);
-          } else {
-            // module
-            var fn = file.split('/').pop();
-            Module.FS_createDataFile('/usr/local/share/lua/5.1', fn, cache[file], true, true, true);
+        Module.prerun = function() {
+          Module.FS.mkdirTree('/usr/local/share/lua/5.1');
+          for (var file in cache) {
+            var cfile = cache[file];
+            if (file == uri) {
+              // game
+              //var ptr = Module.getMemory(cfile.length);
+              //Module.HEAPU8.set(cfile, ptr);
+              Module.FS.createDataFile('/', vargs[0], cfile, true, true, true);
+            } else {
+              // modules
+              var fn = file.split('/').pop();
+              Module.FS.createDataFile('/usr/local/share/lua/5.1', fn, cfile, true, true, true);
+            }
           }
-          Module.removeRunDependency('fp '+file);
-          Module.finishedDataFileDownloads ++;
-        }
-      };
-
-      if (Module.calledRun) {
-        Module.runWithFS();
-      } else {
-        // FS is not initialized yet, wait for it
-        if (!Module.preRun)
-          Module.preRun = [];
-        Module.preRun.push(Module.runWithFS);
-      }
-
-      if (window.Love === undefined) {
-        // this operation initiates local storage
-        var s = document.createElement('script');
-        s.type = 'text/javascript';
-        s.src = ops.base + '/love.js';
-        s.async = true;
-        s.onload = function () {
-          resolve(Module);
         };
-        document.body.appendChild(s);
-      } else {
-        window.Module.pauseMainLoop();
-        resolve(Module);
-      }
 
-      window.Module = Module;
-
-      if (Module._open)
-        return;
-      Module._open = window.open;
-      window.open = function(url) {
-        if (Module.command(url))
-          return;
-        //return Module._open(url);
-        return Module._open.apply(null, arguments);
-      }
-
-      // the prompt can send UTF-8 strings to Lua synchronously
-      var _prompt = null;
-      window.prompt = function(a) {
-        var tmp = _prompt;
-        _prompt = null;
-        return tmp;
-      }
-
-      // the following function sends binary data to Lua
-      Module.writeFile = function(path, data) {
-        if (!path || path == '.')
-          return;
-        // thanks to Nivas from stackoverflow.com/questions/3820381
-        var file = path;
-        var base = '/';
-        var offset = path.lastIndexOf('/');
-        if (offset >= 0) {
-          file = path.substring(offset + 1);
-          base = path.substring(0, offset);
+        Module.postrun = function() {
+          // hide the spinner
+          canvas.style.display = 'block';
+          canvas.focus();
+          spinner.className = '';
         }
-        Module.FS_createPath('/', base, true, true);
-        Module.FS_createDataFile(base, file, data, true, true, true);
-      }
-
-      Module.commands = {};
-
-      // clipboard support
-      var _clipboard = false;
-      function updateClipboard() {
-        // reading from the clipboard can only be done in a secure context
-        // and it doesn't work well in Mozilla-based browsers
-        navigator.clipboard.readText()
-          .then(function (text) {
-            _clipboard = text;
-          })
-          .catch(function (error) {})
-          .finally(function() {
-            setTimeout(function() {
-              updateClipboard();
-            }, 10);
+        
+        if (window.Love === undefined) {
+          // this operation initiates local storage
+          Player.script(Player.version+'/love.js', function () {
+            window.Love(Module);
           });
-      }
-      Module.commands.clipboard = async function(ops) {
-        if (ops.text !== undefined) {
-          _clipboard = ops.text;
-          navigator.clipboard.writeText(ops.text)
-            .catch(function () {});
-          document.execCommand('copy');
         } else {
-          if (_clipboard === false) {
-            _clipboard = '';
-            updateClipboard();
-          }
-          _prompt = _clipboard;
+          //Module.Browser.pauseMainLoop();
+          window.Love(Module);
         }
-      }
 
-      // package reloading
-      Module.commands.reload = function(ops) {
-        Player.deletePkgs()
-          .then(function () {
-            window.location.reload();
-          });
-      }
-
-      // execute command
-      var regex = /^([\w]+)(.*)/;
-      Module.command = function (cmd) {
-        if (!cmd.startsWith('javascript:'))
+        // capture commands
+        if (Module._open)
           return;
-        cmd = cmd.substring(11);
-        var matches = regex.exec(cmd);
-        if (!matches[1])
-          return false;
-        var ops;
-        try {
-          ops = JSON.parse(matches[2]);
-        } catch (error) {};
-        ops = ops || {};
-        var func = Module.commands[matches[1]];
-        if (!func)
-          return false;
-        func(ops);
-        return true;
-      }
+        //Module._open = window.open;
+        Module._open = window.open.bind(window);
+        window.open = function(url) {
+          // evaluate the JavaScript string
+          if (url.startsWith('javascript:')) {
+            url = url.substring(11);
+            try {
+              window._output = eval(url);
+            } catch (e) {
+              console.warn(e);
+            }
+            return;
+          }
+          return Module._open(url);
+        }
 
-    });
+        // the prompt can send UTF-8 strings to Lua synchronously
+        window._output = null;
+        //window.output = function(s) {
+        //  _output = s;
+        //}
 
-  };
-
-  // DOM
-  var script = document.currentScript;
-  var canvas = document.getElementById('canvas');
-  if (!canvas) {
-    canvas = document.createElement('CANVAS');
-    canvas.id = 'canvas';
-    script.parentNode.insertBefore(canvas, script);
-  }
-  canvas.oncontextmenu = function () {
-    event.preventDefault();
-  }
-  var spinner = document.getElementById('spinner');
-  if (!spinner) {
-    spinner = document.createElement('DIV');
-    spinner.id = 'spinner';
-    script.parentNode.after(spinner, script);
-  }
-  spinner.className = 'pending';
-  
-  // Parse arguments from the URL address
-  var url = new URL(script.src);
-  if (!url.searchParams.has('g'))
-    url = new URL(window.location.href);
-
-  var search = url.searchParams;
-  var ops = {
-    version: search.get('v'),
-    compat: search.get('c') == '1',
-    nocache: search.get('n') == '1',
-  };
-  // ignore invalid version arguments
-  if (ops.version != '11.5' && ops.version != '11.4' && ops.version != '11.3')
-    ops.version = '11.5';
-  // fallback to compatibility mode
-  if (!search.has('c'))
-    ops.compat = (window.SharedArrayBuffer == null);
-
-  var uri = search.get('g');
-  if (uri == null)
-    uri = 'game.love';
-  var arg = search.get('arg');
-  if (arg) {
-    try {
-      arg = JSON.parse(arg);
-      if (!Array.isArray(arg))
-        arg = [arg];
-    } catch (error) {
-      arg = null;
-      console.log(error);
-    }
+        window.prompt = function(a) {
+          var tmp = window._output;
+          window._output = null;
+          return tmp; // UTF8ToString(tmp);
+        }
+      })
+      .catch(function (err) {
+        console.log(err);
+        if (uri != 'nogame.love')
+          Player.start('nogame.love', []);
+      })
   }
   
+  // Event handling
   // Handling errors
   window.onerror = function (msg) {
     console.error(msg);
@@ -438,63 +357,77 @@ SOFTWARE.
   window.onload = window.focus.bind(window);
   
   // Handle touch and mouse input
-  window.onclick = function (e) {
+  window.onclick = window.ontouchstart = function (e) {
     window.focus();
   };
-/*
+  
   // Disable scrolling while using the arrow keys
   var codes = [37, 38, 39, 40, 13];
   window.onkeydown = window.onkeyup = window.onkeypress = function (e) {
     if (codes.indexOf(e.keyCode || e.which || 0) > -1)
       e.preventDefault();
   }
-*/
-  // Fixes a persistence bug when using the back and forward buttons
+
+  // Fix persistence issues when navigating back and forth
   window.onpageshow = function (event) {
     canvas.style.display = 'none';
     if (event.persisted)
       window.location.reload();
+      //Player.start();
   };
-  
-  // Runs the requested package
-  Player.runLove = function () {
-    spinner.className = 'loading';
-    Player.fetchPkgs(uri, ops.nocache)
-      .then(function (cache) {
-        // prepare arguments
-        var pkg = uri.substring(uri.lastIndexOf('/') + 1);
-        var varg = [pkg];
-        if (arg && Array.isArray(arg))
-          for (var i = 0; i < arg.length; i++)
-            varg.push(String(arg[i]));
 
-        Player.runPkgs(uri, cache, varg, canvas, ops)
-          .then(function (Module) {
-            Love(Module);
-            Module.onRuntimeInitialized = function() {
-              // hide the spinner
-              canvas.style.display = 'block';
-              canvas.focus();
-              spinner.className = '';
-            }
-          });
-      })
-      .catch(function (err) {
-        console.log(err);
-        if (uri != 'game.love') {
-          uri = 'game.love';
-          arg = null;
-          Player.runLove();
-        }
-      })
+  // Tries to sync the file-system when navigating away
+  // This is not reliable, since async operations are not allowed at this point
+  window.onbeforeunload = function(event) {
+    // todo: love.event.exit when navigating away
+    if (window.Module && window.Module.exit)
+      window.Module.exit(0);
+  };
+
+  // Parse arguments from the URL address
+  var url = new URL(script.src);
+  if (!url.searchParams.has('g'))
+    url = new URL(window.location.href);
+
+  var search = url.searchParams;
+  Player.version = search.get('v');
+  if (search.get('n') == '1') {
+    console.warn('disabling cache');
+    Player.cache = false;
   }
+  // ignore invalid version arguments
+  if (Player.version != '11.5')
+    Player.version = '11.5';
   
+  var uri = search.get('g');
+  if (uri == null)
+    uri = 'game.love';
+
+  var arg = search.get('arg');
+  if (arg) {
+    try {
+      arg = JSON.parse(arg);
+      if (!Array.isArray(arg)) {
+        arg = [arg];
+        for (var i = 0; i < arg.length; i++)
+          arg[i] = String(arg[i]);
+      }
+    } catch (error) {
+      console.warn(error);
+    }
+  }
+  if (!Array.isArray(arg))
+    arg = [];
+
+  if (uri == 'norun')
+    return;
+
   var startBtn = document.createElement('div');
   startBtn.id = 'start';
   startBtn.textContent = 'Click to Play';
   document.body.appendChild(startBtn);
   startBtn.onclick = function () {
     startBtn.remove();
-    Player.runLove();
+    Player.start(uri, arg);
   };
 })();

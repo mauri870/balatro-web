@@ -8,7 +8,7 @@ import (
 	"os"
 )
 
-//go:embed index.html style.css player.js game.love lua 11.3 11.4 11.5
+//go:embed index.html style.css player.js game.love lua 11.5
 var static embed.FS
 
 func main() {

@@ -1,268 +1,69 @@
 var Love = (function() {
-  var _scriptDir = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : undefined;
-  if (typeof __filename !== 'undefined') _scriptDir = _scriptDir || __filename;
-  return (
-    function(Love) {
-      Love = Love || {};
+  var script = '';
+  if (typeof document !== 'undefined' && document.currentScript)
+    script = document.currentScript.src;
+  var wasm_path = script.substring(0, script.lastIndexOf('/'))+'/love.wasm';
+  var lang = 'en-US';
+  if (typeof navigator === "object" && navigator.languages)
+    lang = (navigator.languages[0] || "C");
+  lang = lang.replace("-", "_") + ".UTF-8";
 
-      function GROWABLE_HEAP_I8() {
-        if (wasmMemory.buffer != buffer) {
-          updateGlobalBufferAndViews(wasmMemory.buffer)
-        }
-        return HEAP8
-      }
+  var environment = {
+    "USER": "web_user",
+    "LOGNAME": "web_user",
+    "PATH": "/",
+    "PWD": "/",
+    "HOME": "/home/web_user",
+    "LANG": lang,
+    "_": "./this.program"
+  };
 
-      function GROWABLE_HEAP_U8() {
-        if (wasmMemory.buffer != buffer) {
-          updateGlobalBufferAndViews(wasmMemory.buffer)
-        }
-        return HEAPU8
-      }
-
-      function GROWABLE_HEAP_I16() {
-        if (wasmMemory.buffer != buffer) {
-          updateGlobalBufferAndViews(wasmMemory.buffer)
-        }
-        return HEAP16
-      }
-
-      function GROWABLE_HEAP_U16() {
-        if (wasmMemory.buffer != buffer) {
-          updateGlobalBufferAndViews(wasmMemory.buffer)
-        }
-        return HEAPU16
-      }
-
-      function GROWABLE_HEAP_I32() {
-        if (wasmMemory.buffer != buffer) {
-          updateGlobalBufferAndViews(wasmMemory.buffer)
-        }
-        return HEAP32
-      }
-
-      function GROWABLE_HEAP_U32() {
-        if (wasmMemory.buffer != buffer) {
-          updateGlobalBufferAndViews(wasmMemory.buffer)
-        }
-        return HEAPU32
-      }
-
-      function GROWABLE_HEAP_F32() {
-        if (wasmMemory.buffer != buffer) {
-          updateGlobalBufferAndViews(wasmMemory.buffer)
-        }
-        return HEAPF32
-      }
-
-      function GROWABLE_HEAP_F64() {
-        if (wasmMemory.buffer != buffer) {
-          updateGlobalBufferAndViews(wasmMemory.buffer)
-        }
-        return HEAPF64
-      }
-      var Module = typeof Love !== "undefined" ? Love : {};
-      var readyPromiseResolve, readyPromiseReject;
-      Module["ready"] = new Promise(function(resolve, reject) {
-        readyPromiseResolve = resolve;
-        readyPromiseReject = reject
+  fetchwasm = function(library, callback) {
+    fetch(wasm_path, { credentials: "same-origin" })
+      .then(function(res) {
+        if (!res.ok)
+          throw new Error('Could not fetch .wasm file');
+        return res.arrayBuffer();
+      })
+      .then(function(buffer) {
+        return WebAssembly.instantiate(buffer, {
+          "env": library,
+          "wasi_snapshot_preview1": library
+        })
+      })
+      .then(function(result) {
+        callback(result.instance.exports);
+      })
+      .catch(function(error) {
+        throw new Error(error);
       });
-      var moduleOverrides = {};
-      var key;
-      for (key in Module) {
-        if (Module.hasOwnProperty(key)) {
-          moduleOverrides[key] = Module[key]
-        }
-      }
-      var arguments_ = [];
-      var thisProgram = "./this.program";
-      var quit_ = function(status, toThrow) {
-        throw toThrow
-      };
-      var ENVIRONMENT_IS_WEB = false;
-      var ENVIRONMENT_IS_WORKER = false;
-      var ENVIRONMENT_IS_NODE = false;
-      var ENVIRONMENT_IS_SHELL = false;
-      ENVIRONMENT_IS_WEB = typeof window === "object";
-      ENVIRONMENT_IS_WORKER = typeof importScripts === "function";
-      ENVIRONMENT_IS_NODE = typeof process === "object" && typeof process.versions === "object" && typeof process.versions.node === "string";
-      ENVIRONMENT_IS_SHELL = !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE && !ENVIRONMENT_IS_WORKER;
-      var ENVIRONMENT_IS_PTHREAD = Module["ENVIRONMENT_IS_PTHREAD"] || false;
-      if (ENVIRONMENT_IS_PTHREAD) {
-        buffer = Module["buffer"];
-        DYNAMIC_BASE = Module["DYNAMIC_BASE"];
-        DYNAMICTOP_PTR = Module["DYNAMICTOP_PTR"]
-      }
-      var scriptDirectory = "";
+  }
 
-      function locateFile(path) {
-        if (Module["locateFile"]) {
-          return Module["locateFile"](path, scriptDirectory)
-        }
-        return scriptDirectory + path
+  return (
+    function(Module) {
+      Module = Module || window.Module || {};
+      
+      var readyPromiseResolve, readyPromiseReject;
+
+      Module.env = Module.env || {};
+
+      for (var k in environment) {
+        if (Module.env[k] === undefined || Module.env[k] === null)
+          Module.env[k] = environment[k];
       }
-      var read_, readAsync, readBinary, setWindowTitle;
-      var nodeFS;
-      var nodePath;
-      if (ENVIRONMENT_IS_NODE) {
-        if (ENVIRONMENT_IS_WORKER) {
-          scriptDirectory = require("path").dirname(scriptDirectory) + "/"
-        } else {
-          scriptDirectory = __dirname + "/"
-        }
-        read_ = function shell_read(filename, binary) {
-          if (!nodeFS) nodeFS = require("fs");
-          if (!nodePath) nodePath = require("path");
-          filename = nodePath["normalize"](filename);
-          return nodeFS["readFileSync"](filename, binary ? null : "utf8")
-        };
-        readBinary = function readBinary(filename) {
-          var ret = read_(filename, true);
-          if (!ret.buffer) {
-            ret = new Uint8Array(ret)
-          }
-          assert(ret.buffer);
-          return ret
-        };
-        if (process["argv"].length > 1) {
-          thisProgram = process["argv"][1].replace(/\\/g, "/")
-        }
-        arguments_ = process["argv"].slice(2);
-        process["on"]("uncaughtException", function(ex) {
-          if (!(ex instanceof ExitStatus)) {
-            throw ex
-          }
-        });
-        process["on"]("unhandledRejection", abort);
-        quit_ = function(status) {
-          process["exit"](status)
-        };
-        Module["inspect"] = function() {
-          return "[Emscripten Module object]"
-        };
-        var nodeWorkerThreads;
-        try {
-          nodeWorkerThreads = require("worker_threads")
-        } catch (e) {
-          console.error('The "worker_threads" module is not supported in this node.js build - perhaps a newer version is needed?');
-          throw e
-        }
-        global.Worker = nodeWorkerThreads.Worker
-      } else if (ENVIRONMENT_IS_SHELL) {
-        if (typeof read != "undefined") {
-          read_ = function shell_read(f) {
-            return read(f)
-          }
-        }
-        readBinary = function readBinary(f) {
-          var data;
-          if (typeof readbuffer === "function") {
-            return new Uint8Array(readbuffer(f))
-          }
-          data = read(f, "binary");
-          assert(typeof data === "object");
-          return data
-        };
-        if (typeof scriptArgs != "undefined") {
-          arguments_ = scriptArgs
-        } else if (typeof arguments != "undefined") {
-          arguments_ = arguments
-        }
-        if (typeof quit === "function") {
-          quit_ = function(status) {
-            quit(status)
-          }
-        }
-        if (typeof print !== "undefined") {
-          if (typeof console === "undefined") console = {};
-          console.log = print;
-          console.warn = console.error = typeof printErr !== "undefined" ? printErr : print
-        }
-      } else if (ENVIRONMENT_IS_WEB || ENVIRONMENT_IS_WORKER) {
-        if (ENVIRONMENT_IS_WORKER) {
-          scriptDirectory = self.location.href
-        } else if (document.currentScript) {
-          scriptDirectory = document.currentScript.src
-        }
-        if (_scriptDir) {
-          scriptDirectory = _scriptDir
-        }
-        if (scriptDirectory.indexOf("blob:") !== 0) {
-          scriptDirectory = scriptDirectory.substr(0, scriptDirectory.lastIndexOf("/") + 1)
-        } else {
-          scriptDirectory = ""
-        }
-        if (ENVIRONMENT_IS_NODE) {
-          read_ = function shell_read(filename, binary) {
-            if (!nodeFS) nodeFS = require("fs");
-            if (!nodePath) nodePath = require("path");
-            filename = nodePath["normalize"](filename);
-            return nodeFS["readFileSync"](filename, binary ? null : "utf8")
-          };
-          readBinary = function readBinary(filename) {
-            var ret = read_(filename, true);
-            if (!ret.buffer) {
-              ret = new Uint8Array(ret)
-            }
-            assert(ret.buffer);
-            return ret
-          }
-        } else {
-          read_ = function shell_read(url) {
-            var xhr = new XMLHttpRequest;
-            xhr.open("GET", url, false);
-            xhr.send(null);
-            return xhr.responseText
-          };
-          if (ENVIRONMENT_IS_WORKER) {
-            readBinary = function readBinary(url) {
-              var xhr = new XMLHttpRequest;
-              xhr.open("GET", url, false);
-              xhr.responseType = "arraybuffer";
-              xhr.send(null);
-              return new Uint8Array(xhr.response)
-            }
-          }
-          readAsync = function readAsync(url, onload, onerror) {
-            var xhr = new XMLHttpRequest;
-            xhr.open("GET", url, true);
-            xhr.responseType = "arraybuffer";
-            xhr.onload = function xhr_onload() {
-              if (xhr.status == 200 || xhr.status == 0 && xhr.response) {
-                onload(xhr.response);
-                return
-              }
-              onerror()
-            };
-            xhr.onerror = onerror;
-            xhr.send(null)
-          }
-        }
-        setWindowTitle = function(title) {
-          document.title = title
-        }
-      } else {}
-      if (ENVIRONMENT_IS_NODE) {
-        if (typeof performance === "undefined") {
-          global.performance = require("perf_hooks").performance
-        }
-      }
-      var out = Module["print"] || console.log.bind(console);
-      var err = Module["printErr"] || console.warn.bind(console);
-      for (key in moduleOverrides) {
-        if (moduleOverrides.hasOwnProperty(key)) {
-          Module[key] = moduleOverrides[key]
-        }
-      }
-      moduleOverrides = null;
-      if (Module["arguments"]) arguments_ = Module["arguments"];
-      if (Module["thisProgram"]) thisProgram = Module["thisProgram"];
-      if (Module["quit"]) quit_ = Module["quit"];
+
+      //var thisProgram = Module.env['_'];
+
+      Module.print = console.log.bind(console);
+      Module.warn = console.warn.bind(console);
+
+      //if (Module["thisProgram"]) thisProgram = Module["thisProgram"];
       var STACK_ALIGN = 16;
 
       function dynamicAlloc(size) {
-        var ret = GROWABLE_HEAP_I32()[DYNAMICTOP_PTR >> 2];
+        var ret = HEAP32[DYNAMICTOP_PTR >> 2];
         var end = ret + size + 15 & -16;
-        GROWABLE_HEAP_I32()[DYNAMICTOP_PTR >> 2] = end;
+        HEAP32[DYNAMICTOP_PTR >> 2] = end;
         return ret
       }
 
@@ -300,115 +101,11 @@ var Love = (function() {
         }
       }
 
-      function warnOnce(text) {
-        if (!warnOnce.shown) warnOnce.shown = {};
-        if (!warnOnce.shown[text]) {
-          warnOnce.shown[text] = 1;
-          err(text)
-        }
-      }
-
-      function convertJsFunctionToWasm(func, sig) {
-        if (typeof WebAssembly.Function === "function") {
-          var typeNames = {
-            "i": "i32",
-            "j": "i64",
-            "f": "f32",
-            "d": "f64"
-          };
-          var type = {
-            parameters: [],
-            results: sig[0] == "v" ? [] : [typeNames[sig[0]]]
-          };
-          for (var i = 1; i < sig.length; ++i) {
-            type.parameters.push(typeNames[sig[i]])
-          }
-          return new WebAssembly.Function(type, func)
-        }
-        var typeSection = [1, 0, 1, 96];
-        var sigRet = sig.slice(0, 1);
-        var sigParam = sig.slice(1);
-        var typeCodes = {
-          "i": 127,
-          "j": 126,
-          "f": 125,
-          "d": 124
-        };
-        typeSection.push(sigParam.length);
-        for (var i = 0; i < sigParam.length; ++i) {
-          typeSection.push(typeCodes[sigParam[i]])
-        }
-        if (sigRet == "v") {
-          typeSection.push(0)
-        } else {
-          typeSection = typeSection.concat([1, typeCodes[sigRet]])
-        }
-        typeSection[1] = typeSection.length - 2;
-        var bytes = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0].concat(typeSection, [2, 7, 1, 1, 101, 1, 102, 0, 0, 7, 5, 1, 1, 102, 0, 0]));
-        var module = new WebAssembly.Module(bytes);
-        var instance = new WebAssembly.Instance(module, {
-          "e": {
-            "f": func
-          }
-        });
-        var wrappedFunc = instance.exports["f"];
-        return wrappedFunc
-      }
-      var freeTableIndexes = [];
-      var functionsInTableMap;
-
-      function addFunctionWasm(func, sig) {
-        var table = wasmTable;
-        if (!functionsInTableMap) {
-          functionsInTableMap = new WeakMap;
-          for (var i = 0; i < table.length; i++) {
-            var item = table.get(i);
-            if (item) {
-              functionsInTableMap.set(item, i)
-            }
-          }
-        }
-        if (functionsInTableMap.has(func)) {
-          return functionsInTableMap.get(func)
-        }
-        var ret;
-        if (freeTableIndexes.length) {
-          ret = freeTableIndexes.pop()
-        } else {
-          ret = table.length;
-          try {
-            table.grow(1)
-          } catch (err) {
-            if (!(err instanceof RangeError)) {
-              throw err
-            }
-            throw "Unable to grow wasm table. Set ALLOW_TABLE_GROWTH."
-          }
-        }
-        try {
-          table.set(ret, func)
-        } catch (err) {
-          if (!(err instanceof TypeError)) {
-            throw err
-          }
-          var wrapped = convertJsFunctionToWasm(func, sig);
-          table.set(ret, wrapped)
-        }
-        functionsInTableMap.set(func, ret);
-        return ret
-      }
-
-      function removeFunctionWasm(index) {
-        functionsInTableMap.delete(wasmTable.get(index));
-        freeTableIndexes.push(index)
-      }
-      var funcWrappers = {};
-
       function dynCall(sig, ptr, args) {
         if (args && args.length) {
-          return Module["dynCall_" + sig].apply(null, [ptr].concat(args))
+          return Module.asm["dynCall_" + sig].apply(null, [ptr].concat(args))
         } else {
-          return Module["dynCall_" + sig].call(null, ptr)
+          return Module.asm["dynCall_" + sig].call(null, ptr)
         }
       }
       var tempRet0 = 0;
@@ -418,15 +115,11 @@ var Love = (function() {
       var getTempRet0 = function() {
         return tempRet0
       };
-      var Atomics_load = Atomics.load;
-      var Atomics_store = Atomics.store;
-      var Atomics_compareExchange = Atomics.compareExchange;
-      var wasmBinary;
-      if (Module["wasmBinary"]) wasmBinary = Module["wasmBinary"];
-      var noExitRuntime;
-      if (Module["noExitRuntime"]) noExitRuntime = Module["noExitRuntime"];
+
+      //Module.noexitruntime = false;
+
       if (typeof WebAssembly !== "object") {
-        abort("no native wasm support detected")
+        Module.abort("no native wasm support detected")
       }
 
       function setValue(ptr, value, type, noSafe) {
@@ -434,96 +127,47 @@ var Love = (function() {
         if (type.charAt(type.length - 1) === "*") type = "i32";
         switch (type) {
           case "i1":
-            GROWABLE_HEAP_I8()[ptr >> 0] = value;
+            HEAP8[ptr >> 0] = value;
             break;
           case "i8":
-            GROWABLE_HEAP_I8()[ptr >> 0] = value;
+            HEAP8[ptr >> 0] = value;
             break;
           case "i16":
-            GROWABLE_HEAP_I16()[ptr >> 1] = value;
+            HEAP16[ptr >> 1] = value;
             break;
           case "i32":
-            GROWABLE_HEAP_I32()[ptr >> 2] = value;
+            HEAP32[ptr >> 2] = value;
             break;
           case "i64":
-            tempI64 = [value >>> 0, (tempDouble = value, +Math_abs(tempDouble) >= 1 ? tempDouble > 0 ? (Math_min(+Math_floor(tempDouble / 4294967296), 4294967295) | 0) >>> 0 : ~~+Math_ceil((tempDouble - +(~~tempDouble >>> 0)) / 4294967296) >>> 0 : 0)], GROWABLE_HEAP_I32()[ptr >> 2] = tempI64[0], GROWABLE_HEAP_I32()[ptr + 4 >> 2] = tempI64[1];
+            tempI64 = [value >>> 0, (tempDouble = value, +Math.abs(tempDouble) >= 1 ? tempDouble > 0 ? (Math.min(+Math.floor(tempDouble / 4294967296), 4294967295) | 0) >>> 0 : ~~+Math_ceil((tempDouble - +(~~tempDouble >>> 0)) / 4294967296) >>> 0 : 0)], HEAP32[ptr >> 2] = tempI64[0], HEAP32[ptr + 4 >> 2] = tempI64[1];
             break;
           case "float":
-            GROWABLE_HEAP_F32()[ptr >> 2] = value;
+            HEAPF32[ptr >> 2] = value;
             break;
           case "double":
-            GROWABLE_HEAP_F64()[ptr >> 3] = value;
+            HEAPF64[ptr >> 3] = value;
             break;
           default:
-            abort("invalid type for setValue: " + type)
+            Module.abort("invalid type for setValue: " + type)
         }
       }
       var wasmMemory;
       var wasmTable = new WebAssembly.Table({
-        "initial": 5414,
-        "maximum": 5414 + 0,
+        "initial": 5406,
+        "maximum": 5406 + 0,
         "element": "anyfunc"
       });
-      var wasmModule;
-      var threadInfoStruct = 0;
-      var selfThreadId = 0;
-      var ABORT = false;
-      var EXITSTATUS = 0;
+      
+      Module.done = false;
+      //var EXITSTATUS = 0;
 
       function assert(condition, text) {
         if (!condition) {
-          abort("Assertion failed: " + text)
+          Module.abort("Assertion failed: " + text)
         }
       }
 
-      function getCFunc(ident) {
-        var func = Module["_" + ident];
-        assert(func, "Cannot call unknown function " + ident + ", make sure it is exported");
-        return func
-      }
 
-      function ccall(ident, returnType, argTypes, args, opts) {
-        var toC = {
-          "string": function(str) {
-            var ret = 0;
-            if (str !== null && str !== undefined && str !== 0) {
-              var len = (str.length << 2) + 1;
-              ret = stackAlloc(len);
-              stringToUTF8(str, ret, len)
-            }
-            return ret
-          },
-          "array": function(arr) {
-            var ret = stackAlloc(arr.length);
-            writeArrayToMemory(arr, ret);
-            return ret
-          }
-        };
-
-        function convertReturnValue(ret) {
-          if (returnType === "string") return UTF8ToString(ret);
-          if (returnType === "boolean") return Boolean(ret);
-          return ret
-        }
-        var func = getCFunc(ident);
-        var cArgs = [];
-        var stack = 0;
-        if (args) {
-          for (var i = 0; i < args.length; i++) {
-            var converter = toC[argTypes[i]];
-            if (converter) {
-              if (stack === 0) stack = stackSave();
-              cArgs[i] = converter(args[i])
-            } else {
-              cArgs[i] = args[i]
-            }
-          }
-        }
-        var ret = func.apply(null, cArgs);
-        ret = convertReturnValue(ret);
-        if (stack !== 0) stackRestore(stack);
-        return ret
-      }
       var ALLOC_NORMAL = 0;
       var ALLOC_STACK = 1;
       var ALLOC_NONE = 3;
@@ -550,19 +194,19 @@ var Love = (function() {
           assert((ret & 3) == 0);
           stop = ret + (size & ~3);
           for (; ptr < stop; ptr += 4) {
-            GROWABLE_HEAP_I32()[ptr >> 2] = 0
+            HEAP32[ptr >> 2] = 0
           }
           stop = ret + size;
           while (ptr < stop) {
-            GROWABLE_HEAP_I8()[ptr++ >> 0] = 0
+            HEAP8[ptr++ >> 0] = 0
           }
           return ret
         }
         if (singleType === "i8") {
           if (slab.subarray || slab.slice) {
-            GROWABLE_HEAP_U8().set(slab, ret)
+            HEAPU8.set(slab, ret)
           } else {
-            GROWABLE_HEAP_U8().set(new Uint8Array(slab), ret)
+            HEAPU8.set(new Uint8Array(slab), ret)
           }
           return ret
         }
@@ -586,44 +230,53 @@ var Love = (function() {
         return ret
       }
 
+/*
       function getMemory(size) {
-        if (!runtimeInitialized) return dynamicAlloc(size);
+        if (!Module.runtimeInitialized)
+          return dynamicAlloc(size);
         return _malloc(size)
       }
+      */
+      var UTF8Decoder = typeof TextDecoder !== "undefined" ? new TextDecoder("utf8") : undefined;
 
       function UTF8ArrayToString(heap, idx, maxBytesToRead) {
         var endIdx = idx + maxBytesToRead;
-        var str = "";
-        while (!(idx >= endIdx)) {
-          var u0 = heap[idx++];
-          if (!u0) return str;
-          if (!(u0 & 128)) {
-            str += String.fromCharCode(u0);
-            continue
-          }
-          var u1 = heap[idx++] & 63;
-          if ((u0 & 224) == 192) {
-            str += String.fromCharCode((u0 & 31) << 6 | u1);
-            continue
-          }
-          var u2 = heap[idx++] & 63;
-          if ((u0 & 240) == 224) {
-            u0 = (u0 & 15) << 12 | u1 << 6 | u2
-          } else {
-            u0 = (u0 & 7) << 18 | u1 << 12 | u2 << 6 | heap[idx++] & 63
-          }
-          if (u0 < 65536) {
-            str += String.fromCharCode(u0)
-          } else {
-            var ch = u0 - 65536;
-            str += String.fromCharCode(55296 | ch >> 10, 56320 | ch & 1023)
+        var endPtr = idx;
+        while (heap[endPtr] && !(endPtr >= endIdx)) ++endPtr;
+        if (endPtr - idx > 16 && heap.subarray && UTF8Decoder) {
+          return UTF8Decoder.decode(heap.subarray(idx, endPtr))
+        } else {
+          var str = "";
+          while (idx < endPtr) {
+            var u0 = heap[idx++];
+            if (!(u0 & 128)) {
+              str += String.fromCharCode(u0);
+              continue
+            }
+            var u1 = heap[idx++] & 63;
+            if ((u0 & 224) == 192) {
+              str += String.fromCharCode((u0 & 31) << 6 | u1);
+              continue
+            }
+            var u2 = heap[idx++] & 63;
+            if ((u0 & 240) == 224) {
+              u0 = (u0 & 15) << 12 | u1 << 6 | u2
+            } else {
+              u0 = (u0 & 7) << 18 | u1 << 12 | u2 << 6 | heap[idx++] & 63
+            }
+            if (u0 < 65536) {
+              str += String.fromCharCode(u0)
+            } else {
+              var ch = u0 - 65536;
+              str += String.fromCharCode(55296 | ch >> 10, 56320 | ch & 1023)
+            }
           }
         }
         return str
       }
 
       function UTF8ToString(ptr, maxBytesToRead) {
-        return ptr ? UTF8ArrayToString(GROWABLE_HEAP_U8(), ptr, maxBytesToRead) : ""
+        return ptr ? UTF8ArrayToString(HEAPU8, ptr, maxBytesToRead) : ""
       }
 
       function stringToUTF8Array(str, heap, outIdx, maxBytesToWrite) {
@@ -661,7 +314,7 @@ var Love = (function() {
       }
 
       function stringToUTF8(str, outPtr, maxBytesToWrite) {
-        return stringToUTF8Array(str, GROWABLE_HEAP_U8(), outPtr, maxBytesToWrite)
+        return stringToUTF8Array(str, HEAPU8, outPtr, maxBytesToWrite)
       }
 
       function lengthBytesUTF8(str) {
@@ -676,30 +329,31 @@ var Love = (function() {
         }
         return len
       }
+      var UTF16Decoder = typeof TextDecoder !== "undefined" ? new TextDecoder("utf-16le") : undefined;
 
       function allocateUTF8(str) {
         var size = lengthBytesUTF8(str) + 1;
         var ret = _malloc(size);
-        if (ret) stringToUTF8Array(str, GROWABLE_HEAP_I8(), ret, size);
+        if (ret) stringToUTF8Array(str, HEAP8, ret, size);
         return ret
       }
 
       function allocateUTF8OnStack(str) {
         var size = lengthBytesUTF8(str) + 1;
         var ret = stackAlloc(size);
-        stringToUTF8Array(str, GROWABLE_HEAP_I8(), ret, size);
+        stringToUTF8Array(str, HEAP8, ret, size);
         return ret
       }
 
       function writeArrayToMemory(array, buffer) {
-        GROWABLE_HEAP_I8().set(array, buffer)
+        HEAP8.set(array, buffer)
       }
 
       function writeAsciiToMemory(str, buffer, dontAddNull) {
         for (var i = 0; i < str.length; ++i) {
-          GROWABLE_HEAP_I8()[buffer++ >> 0] = str.charCodeAt(i)
+          HEAP8[buffer++ >> 0] = str.charCodeAt(i)
         }
-        if (!dontAddNull) GROWABLE_HEAP_I8()[buffer >> 0] = 0
+        if (!dontAddNull) HEAP8[buffer >> 0] = 0
       }
       var WASM_PAGE_SIZE = 65536;
 
@@ -722,293 +376,45 @@ var Love = (function() {
         Module["HEAPF32"] = HEAPF32 = new Float32Array(buf);
         Module["HEAPF64"] = HEAPF64 = new Float64Array(buf)
       }
-      var STACK_BASE = 7163760,
-        STACKTOP = STACK_BASE,
-        STACK_MAX = 1920880,
-        DYNAMIC_BASE = 7163760,
-        DYNAMICTOP_PTR = 1919936;
-      if (ENVIRONMENT_IS_PTHREAD) {}
+      var STACK_BASE = 7160272,
+        DYNAMIC_BASE = 7160272,
+        DYNAMICTOP_PTR = 1917216;
       var INITIAL_INITIAL_MEMORY = Module["INITIAL_MEMORY"] || 16777216;
-      if (ENVIRONMENT_IS_PTHREAD) {
-        wasmMemory = Module["wasmMemory"];
-        buffer = Module["buffer"]
+      if (Module["wasmMemory"]) {
+        wasmMemory = Module["wasmMemory"]
       } else {
-        if (Module["wasmMemory"]) {
-          wasmMemory = Module["wasmMemory"]
-        } else {
-          wasmMemory = new WebAssembly.Memory({
-            "initial": INITIAL_INITIAL_MEMORY / WASM_PAGE_SIZE,
-            "maximum": 2147483648 / WASM_PAGE_SIZE,
-            "shared": true
-          });
-          if (!(wasmMemory.buffer instanceof SharedArrayBuffer)) {
-            err("requested a shared WebAssembly.Memory but the returned buffer is not a SharedArrayBuffer, indicating that while the browser has SharedArrayBuffer it does not have WebAssembly threads support - you may need to set a flag");
-            if (ENVIRONMENT_IS_NODE) {
-              console.log("(on node you may need: --experimental-wasm-threads --experimental-wasm-bulk-memory and also use a recent version)")
-            }
-            throw Error("bad memory")
-          }
-        }
+        wasmMemory = new WebAssembly.Memory({
+          "initial": INITIAL_INITIAL_MEMORY / WASM_PAGE_SIZE,
+          "maximum": 2147483648 / WASM_PAGE_SIZE
+        })
       }
       if (wasmMemory) {
         buffer = wasmMemory.buffer
       }
       INITIAL_INITIAL_MEMORY = buffer.byteLength;
       updateGlobalBufferAndViews(buffer);
-      if (!ENVIRONMENT_IS_PTHREAD) {
-        GROWABLE_HEAP_I32()[DYNAMICTOP_PTR >> 2] = DYNAMIC_BASE
-      }
+      HEAP32[DYNAMICTOP_PTR >> 2] = DYNAMIC_BASE;
 
-      function callRuntimeCallbacks(callbacks) {
-        while (callbacks.length > 0) {
-          var callback = callbacks.shift();
-          if (typeof callback == "function") {
-            callback(Module);
-            continue
-          }
-          var func = callback.func;
-          if (typeof func === "number") {
-            if (callback.arg === undefined) {
-              Module["dynCall_v"](func)
-            } else {
-              Module["dynCall_vi"](func, callback.arg)
-            }
-          } else {
-            func(callback.arg === undefined ? null : callback.arg)
-          }
-        }
-      }
-      var __ATPRERUN__ = [];
-      var __ATINIT__ = [];
-      var __ATMAIN__ = [];
-      var __ATEXIT__ = [];
-      var __ATPOSTRUN__ = [];
-      var runtimeInitialized = false;
-      var runtimeExited = false;
-      if (ENVIRONMENT_IS_PTHREAD) runtimeInitialized = true;
-
-      function preRun() {
-        if (ENVIRONMENT_IS_PTHREAD) return;
-        if (Module["preRun"]) {
-          if (typeof Module["preRun"] == "function") Module["preRun"] = [Module["preRun"]];
-          while (Module["preRun"].length) {
-            addOnPreRun(Module["preRun"].shift())
-          }
-        }
-        callRuntimeCallbacks(__ATPRERUN__)
-      }
-
-      function initRuntime() {
-        runtimeInitialized = true;
-        if (!Module["noFSInit"] && !FS.init.initialized) FS.init();
-        TTY.init();
-        SOCKFS.root = FS.mount(SOCKFS, {}, null);
-        callRuntimeCallbacks(__ATINIT__)
-      }
-
-      function preMain() {
-        if (ENVIRONMENT_IS_PTHREAD) return;
-        FS.ignorePermissions = false;
-        callRuntimeCallbacks(__ATMAIN__)
-      }
-
-      function exitRuntime() {
-        if (ENVIRONMENT_IS_PTHREAD) return;
-        runtimeExited = true
-      }
-
-      function postRun() {
-        if (ENVIRONMENT_IS_PTHREAD) return;
-        if (Module["postRun"]) {
-          if (typeof Module["postRun"] == "function") Module["postRun"] = [Module["postRun"]];
-          while (Module["postRun"].length) {
-            addOnPostRun(Module["postRun"].shift())
-          }
-        }
-        callRuntimeCallbacks(__ATPOSTRUN__)
-      }
-
-      function addOnPreRun(cb) {
-        __ATPRERUN__.unshift(cb)
-      }
-
-      function addOnPostRun(cb) {
-        __ATPOSTRUN__.unshift(cb)
-      }
-      var Math_abs = Math.abs;
-      var Math_ceil = Math.ceil;
-      var Math_floor = Math.floor;
-      var Math_min = Math.min;
-      var runDependencies = 0;
-      var runDependencyWatcher = null;
-      var dependenciesFulfilled = null;
-
-      function getUniqueRunDependency(id) {
-        return id
-      }
-
-      function addRunDependency(id) {
-        assert(!ENVIRONMENT_IS_PTHREAD, "addRunDependency cannot be used in a pthread worker");
-        runDependencies++;
-        if (Module["monitorRunDependencies"]) {
-          Module["monitorRunDependencies"](runDependencies)
-        }
-      }
-
-      function removeRunDependency(id) {
-        runDependencies--;
-        if (Module["monitorRunDependencies"]) {
-          Module["monitorRunDependencies"](runDependencies)
-        }
-        if (runDependencies == 0) {
-          if (runDependencyWatcher !== null) {
-            clearInterval(runDependencyWatcher);
-            runDependencyWatcher = null
-          }
-          if (dependenciesFulfilled) {
-            var callback = dependenciesFulfilled;
-            dependenciesFulfilled = null;
-            callback()
-          }
-        }
-      }
-      Module["preloadedImages"] = {};
-      Module["preloadedAudios"] = {};
-
-      function abort(what) {
-        if (Module["onAbort"]) {
-          Module["onAbort"](what)
-        }
-        if (ENVIRONMENT_IS_PTHREAD) console.error("Pthread aborting at " + (new Error).stack);
+      Module.abort = function(what) {
+        //if (Module["onAbort"]) {
+        //  Module["onAbort"](what)
+        //}
         what += "";
-        err(what);
-        ABORT = true;
-        EXITSTATUS = 1;
+        Module.warn(what);
+        
+        Module.done = true;
+        //EXITSTATUS = 1;
         what = "abort(" + what + "). Build with -s ASSERTIONS=1 for more info.";
         var e = new WebAssembly.RuntimeError(what);
         readyPromiseReject(e);
         throw e
       }
 
-      function hasPrefix(str, prefix) {
-        return String.prototype.startsWith ? str.startsWith(prefix) : str.indexOf(prefix) === 0
-      }
-      var dataURIPrefix = "data:application/octet-stream;base64,";
-
-      function isDataURI(filename) {
-        return hasPrefix(filename, dataURIPrefix)
-      }
-      var fileURIPrefix = "file://";
-
-      function isFileURI(filename) {
-        return hasPrefix(filename, fileURIPrefix)
-      }
-      var wasmBinaryFile = "love.wasm";
-      if (!isDataURI(wasmBinaryFile)) {
-        wasmBinaryFile = locateFile(wasmBinaryFile)
-      }
-
-      function getBinary() {
-        try {
-          if (wasmBinary) {
-            return new Uint8Array(wasmBinary)
-          }
-          if (readBinary) {
-            return readBinary(wasmBinaryFile)
-          } else {
-            throw "both async and sync fetching of the wasm failed"
-          }
-        } catch (err) {
-          abort(err)
-        }
-      }
-
-      function getBinaryPromise() {
-        if (!wasmBinary && (ENVIRONMENT_IS_WEB || ENVIRONMENT_IS_WORKER) && typeof fetch === "function" && !isFileURI(wasmBinaryFile)) {
-          return fetch(wasmBinaryFile, {
-            credentials: "same-origin"
-          }).then(function(response) {
-            if (!response["ok"]) {
-              throw "failed to load wasm binary file at '" + wasmBinaryFile + "'"
-            }
-            return response["arrayBuffer"]()
-          }).catch(function() {
-            return getBinary()
-          })
-        }
-        return new Promise(function(resolve, reject) {
-          resolve(getBinary())
-        })
-      }
-
-      function createWasm() {
-        var info = {
-          "env": asmLibraryArg,
-          "wasi_snapshot_preview1": asmLibraryArg
-        };
-
-        function receiveInstance(instance, module) {
-          var exports = instance.exports;
-          Module["asm"] = exports;
-          wasmModule = module;
-          if (!ENVIRONMENT_IS_PTHREAD) {
-            var numWorkersToLoad = PThread.unusedWorkers.length;
-            PThread.unusedWorkers.forEach(function(w) {
-              PThread.loadWasmModuleToWorker(w, function() {
-                if (!--numWorkersToLoad) removeRunDependency("wasm-instantiate")
-              })
-            })
-          }
-        }
-        if (!ENVIRONMENT_IS_PTHREAD) {
-          addRunDependency("wasm-instantiate")
-        }
-
-        function receiveInstantiatedSource(output) {
-          receiveInstance(output["instance"], output["module"])
-        }
-
-        function instantiateArrayBuffer(receiver) {
-          return getBinaryPromise().then(function(binary) {
-            return WebAssembly.instantiate(binary, info)
-          }).then(receiver, function(reason) {
-            err("failed to asynchronously prepare wasm: " + reason);
-            abort(reason)
-          })
-        }
-
-        function instantiateAsync() {
-          if (!wasmBinary && typeof WebAssembly.instantiateStreaming === "function" && !isDataURI(wasmBinaryFile) && !isFileURI(wasmBinaryFile) && typeof fetch === "function") {
-            fetch(wasmBinaryFile, {
-              credentials: "same-origin"
-            }).then(function(response) {
-              var result = WebAssembly.instantiateStreaming(response, info);
-              return result.then(receiveInstantiatedSource, function(reason) {
-                err("wasm streaming compile failed: " + reason);
-                err("falling back to ArrayBuffer instantiation");
-                return instantiateArrayBuffer(receiveInstantiatedSource)
-              })
-            })
-          } else {
-            return instantiateArrayBuffer(receiveInstantiatedSource)
-          }
-        }
-        if (Module["instantiateWasm"]) {
-          try {
-            var exports = Module["instantiateWasm"](info, receiveInstance);
-            return exports
-          } catch (e) {
-            err("Module.instantiateWasm callback failed with error: " + e);
-            return false
-          }
-        }
-        instantiateAsync();
-        return {}
-      }
       var tempDouble;
       var tempI64;
+      
       var ASM_CONSTS = {
-        354812: async function($0) {
+        354812: function($0) {
           window.open(UTF8ToString($0));
           return 0
         },
@@ -1038,7 +444,7 @@ var Love = (function() {
           if (typeof CanvasPixelArray !== "undefined" && data instanceof CanvasPixelArray) {
             num = data.length;
             while (dst < num) {
-              var val = GROWABLE_HEAP_I32()[src];
+              var val = HEAP32[src];
               data[dst] = val & 255;
               data[dst + 1] = val >> 8 & 255;
               data[dst + 2] = val >> 16 & 255;
@@ -1053,7 +459,7 @@ var Love = (function() {
             }
             var data32 = SDL2.data32;
             num = data32.length;
-            data32.set(GROWABLE_HEAP_I32().subarray(src, src + num));
+            data32.set(HEAP32.subarray(src, src + num));
             var data8 = SDL2.data8;
             var i = 3;
             var j = i + 4 * num;
@@ -1104,7 +510,7 @@ var Love = (function() {
           if (typeof CanvasPixelArray !== "undefined" && data instanceof CanvasPixelArray) {
             num = data.length;
             while (dst < num) {
-              var val = GROWABLE_HEAP_I32()[src];
+              var val = HEAP32[src];
               data[dst] = val & 255;
               data[dst + 1] = val >> 8 & 255;
               data[dst + 2] = val >> 16 & 255;
@@ -1115,7 +521,7 @@ var Love = (function() {
           } else {
             var data32 = new Int32Array(data.buffer);
             num = data32.length;
-            data32.set(GROWABLE_HEAP_I32().subarray(src, src + num))
+            data32.set(HEAP32.subarray(src, src + num))
           }
           ctx.putImageData(image, 0, 0);
           var url = hot_x === 0 && hot_y === 0 ? "url(" + canvas.toDataURL() + "), auto" : "url(" + canvas.toDataURL() + ") " + hot_x + " " + hot_y + ", auto";
@@ -1147,8 +553,8 @@ var Love = (function() {
           return window.innerHeight
         },
         1021451: function($0) {
-          if (typeof setWindowTitle !== "undefined") {
-            setWindowTitle(UTF8ToString($0))
+          if (typeof document !== "undefined") {
+            document.title = (UTF8ToString($0))
           }
           return 0
         },
@@ -1275,7 +681,7 @@ var Love = (function() {
               throw "Web Audio output buffer length mismatch! Destination size: " + channelData.length + " samples vs expected " + $1 + " samples!"
             }
             for (var j = 0; j < $1; ++j) {
-              channelData[j] = GROWABLE_HEAP_F32()[$0 + (j * numChannels + c << 2) >> 2]
+              channelData[j] = HEAPF32[$0 + (j * numChannels + c << 2) >> 2]
             }
           }
         },
@@ -1316,14 +722,6 @@ var Love = (function() {
             SDL2.audioContext.close();
             SDL2.audioContext = undefined
           }
-        },
-        1049872: function() {
-          throw "Canceled!"
-        },
-        1050092: function($0, $1) {
-          setTimeout(function() {
-            _do_emscripten_dispatch_to_thread($0, $1)
-          }, 0)
         }
       };
 
@@ -1331,15 +729,6 @@ var Love = (function() {
         var args = readAsmConstArgs(sigPtr, argbuf);
         return ASM_CONSTS[code].apply(null, args)
       }
-
-      function initPthreadsJS() {
-        PThread.initRuntime()
-      }
-      if (!ENVIRONMENT_IS_PTHREAD) __ATINIT__.push({
-        func: function() {
-          ___wasm_call_ctors()
-        }
-      });
 
       function listenOnce(object, event, func) {
         object.addEventListener(event, func, {
@@ -1350,11 +739,13 @@ var Love = (function() {
       function autoResumeAudioContext(ctx, elements) {
         if (!elements) {
           elements = [document, document.getElementById("canvas")]
-        } ["keydown", "mousedown", "touchstart"].forEach(function(event) {
+        }
+        ["keydown", "mousedown", "touchstart"].forEach(function(event) {
           elements.forEach(function(element) {
             if (element) {
               listenOnce(element, event, function() {
-                if (ctx.state === "suspended") ctx.resume()
+                if (ctx.state === "suspended")
+                  ctx.resume()
               })
             }
           })
@@ -1372,411 +763,6 @@ var Love = (function() {
           return x === y ? x : y + " [" + x + "]"
         })
       }
-      var __pthread_ptr = 0;
-      var __pthread_is_main_runtime_thread = 0;
-      var __pthread_is_main_browser_thread = 0;
-
-      function registerPthreadPtr(pthreadPtr, isMainBrowserThread, isMainRuntimeThread) {
-        pthreadPtr = pthreadPtr | 0;
-        isMainBrowserThread = isMainBrowserThread | 0;
-        isMainRuntimeThread = isMainRuntimeThread | 0;
-        __pthread_ptr = pthreadPtr;
-        __pthread_is_main_browser_thread = isMainBrowserThread;
-        __pthread_is_main_runtime_thread = isMainRuntimeThread
-      }
-      Module["registerPthreadPtr"] = registerPthreadPtr;
-      var ERRNO_CODES = {
-        EPERM: 63,
-        ENOENT: 44,
-        ESRCH: 71,
-        EINTR: 27,
-        EIO: 29,
-        ENXIO: 60,
-        E2BIG: 1,
-        ENOEXEC: 45,
-        EBADF: 8,
-        ECHILD: 12,
-        EAGAIN: 6,
-        EWOULDBLOCK: 6,
-        ENOMEM: 48,
-        EACCES: 2,
-        EFAULT: 21,
-        ENOTBLK: 105,
-        EBUSY: 10,
-        EEXIST: 20,
-        EXDEV: 75,
-        ENODEV: 43,
-        ENOTDIR: 54,
-        EISDIR: 31,
-        EINVAL: 28,
-        ENFILE: 41,
-        EMFILE: 33,
-        ENOTTY: 59,
-        ETXTBSY: 74,
-        EFBIG: 22,
-        ENOSPC: 51,
-        ESPIPE: 70,
-        EROFS: 69,
-        EMLINK: 34,
-        EPIPE: 64,
-        EDOM: 18,
-        ERANGE: 68,
-        ENOMSG: 49,
-        EIDRM: 24,
-        ECHRNG: 106,
-        EL2NSYNC: 156,
-        EL3HLT: 107,
-        EL3RST: 108,
-        ELNRNG: 109,
-        EUNATCH: 110,
-        ENOCSI: 111,
-        EL2HLT: 112,
-        EDEADLK: 16,
-        ENOLCK: 46,
-        EBADE: 113,
-        EBADR: 114,
-        EXFULL: 115,
-        ENOANO: 104,
-        EBADRQC: 103,
-        EBADSLT: 102,
-        EDEADLOCK: 16,
-        EBFONT: 101,
-        ENOSTR: 100,
-        ENODATA: 116,
-        ETIME: 117,
-        ENOSR: 118,
-        ENONET: 119,
-        ENOPKG: 120,
-        EREMOTE: 121,
-        ENOLINK: 47,
-        EADV: 122,
-        ESRMNT: 123,
-        ECOMM: 124,
-        EPROTO: 65,
-        EMULTIHOP: 36,
-        EDOTDOT: 125,
-        EBADMSG: 9,
-        ENOTUNIQ: 126,
-        EBADFD: 127,
-        EREMCHG: 128,
-        ELIBACC: 129,
-        ELIBBAD: 130,
-        ELIBSCN: 131,
-        ELIBMAX: 132,
-        ELIBEXEC: 133,
-        ENOSYS: 52,
-        ENOTEMPTY: 55,
-        ENAMETOOLONG: 37,
-        ELOOP: 32,
-        EOPNOTSUPP: 138,
-        EPFNOSUPPORT: 139,
-        ECONNRESET: 15,
-        ENOBUFS: 42,
-        EAFNOSUPPORT: 5,
-        EPROTOTYPE: 67,
-        ENOTSOCK: 57,
-        ENOPROTOOPT: 50,
-        ESHUTDOWN: 140,
-        ECONNREFUSED: 14,
-        EADDRINUSE: 3,
-        ECONNABORTED: 13,
-        ENETUNREACH: 40,
-        ENETDOWN: 38,
-        ETIMEDOUT: 73,
-        EHOSTDOWN: 142,
-        EHOSTUNREACH: 23,
-        EINPROGRESS: 26,
-        EALREADY: 7,
-        EDESTADDRREQ: 17,
-        EMSGSIZE: 35,
-        EPROTONOSUPPORT: 66,
-        ESOCKTNOSUPPORT: 137,
-        EADDRNOTAVAIL: 4,
-        ENETRESET: 39,
-        EISCONN: 30,
-        ENOTCONN: 53,
-        ETOOMANYREFS: 141,
-        EUSERS: 136,
-        EDQUOT: 19,
-        ESTALE: 72,
-        ENOTSUP: 138,
-        ENOMEDIUM: 148,
-        EILSEQ: 25,
-        EOVERFLOW: 61,
-        ECANCELED: 11,
-        ENOTRECOVERABLE: 56,
-        EOWNERDEAD: 62,
-        ESTRPIPE: 135
-      };
-      var __main_thread_futex_wait_address = 1920864;
-
-      function _emscripten_futex_wake(addr, count) {
-        if (addr <= 0 || addr > GROWABLE_HEAP_I8().length || addr & 3 != 0 || count < 0) return -28;
-        if (count == 0) return 0;
-        if (count >= 2147483647) count = Infinity;
-        var mainThreadWaitAddress = Atomics.load(GROWABLE_HEAP_I32(), __main_thread_futex_wait_address >> 2);
-        var mainThreadWoken = 0;
-        if (mainThreadWaitAddress == addr) {
-          var loadedAddr = Atomics.compareExchange(GROWABLE_HEAP_I32(), __main_thread_futex_wait_address >> 2, mainThreadWaitAddress, 0);
-          if (loadedAddr == mainThreadWaitAddress) {
-            --count;
-            mainThreadWoken = 1;
-            if (count <= 0) return 1
-          }
-        }
-        var ret = Atomics.notify(GROWABLE_HEAP_I32(), addr >> 2, count);
-        if (ret >= 0) return ret + mainThreadWoken;
-        throw "Atomics.notify returned an unexpected value " + ret
-      }
-      Module["_emscripten_futex_wake"] = _emscripten_futex_wake;
-
-      function killThread(pthread_ptr) {
-        if (ENVIRONMENT_IS_PTHREAD) throw "Internal Error! killThread() can only ever be called from main application thread!";
-        if (!pthread_ptr) throw "Internal Error! Null pthread_ptr in killThread!";
-        GROWABLE_HEAP_I32()[pthread_ptr + 12 >> 2] = 0;
-        var pthread = PThread.pthreads[pthread_ptr];
-        pthread.worker.terminate();
-        PThread.freeThreadData(pthread);
-        PThread.runningWorkers.splice(PThread.runningWorkers.indexOf(pthread.worker), 1);
-        pthread.worker.pthread = undefined
-      }
-
-      function cancelThread(pthread_ptr) {
-        if (ENVIRONMENT_IS_PTHREAD) throw "Internal Error! cancelThread() can only ever be called from main application thread!";
-        if (!pthread_ptr) throw "Internal Error! Null pthread_ptr in cancelThread!";
-        var pthread = PThread.pthreads[pthread_ptr];
-        pthread.worker.postMessage({
-          "cmd": "cancel"
-        })
-      }
-
-      function cleanupThread(pthread_ptr) {
-        if (ENVIRONMENT_IS_PTHREAD) throw "Internal Error! cleanupThread() can only ever be called from main application thread!";
-        if (!pthread_ptr) throw "Internal Error! Null pthread_ptr in cleanupThread!";
-        GROWABLE_HEAP_I32()[pthread_ptr + 12 >> 2] = 0;
-        var pthread = PThread.pthreads[pthread_ptr];
-        if (pthread) {
-          var worker = pthread.worker;
-          PThread.returnWorkerToPool(worker)
-        }
-      }
-      var PThread = {
-        MAIN_THREAD_ID: 1,
-        mainThreadInfo: {
-          schedPolicy: 0,
-          schedPrio: 0
-        },
-        unusedWorkers: [],
-        runningWorkers: [],
-        initRuntime: function() {
-          registerPthreadPtr(PThread.mainThreadBlock, !ENVIRONMENT_IS_WORKER, 1);
-          _emscripten_register_main_browser_thread_id(PThread.mainThreadBlock)
-        },
-        initMainThreadBlock: function() {
-          var pthreadPoolSize = 8;
-          for (var i = 0; i < pthreadPoolSize; ++i) {
-            PThread.allocateUnusedWorker()
-          }
-          PThread.mainThreadBlock = 1920112;
-          for (var i = 0; i < 232 / 4; ++i) GROWABLE_HEAP_U32()[PThread.mainThreadBlock / 4 + i] = 0;
-          GROWABLE_HEAP_I32()[PThread.mainThreadBlock + 12 >> 2] = PThread.mainThreadBlock;
-          var headPtr = PThread.mainThreadBlock + 156;
-          GROWABLE_HEAP_I32()[headPtr >> 2] = headPtr;
-          var tlsMemory = 1920352;
-          for (var i = 0; i < 128; ++i) GROWABLE_HEAP_U32()[tlsMemory / 4 + i] = 0;
-          Atomics.store(GROWABLE_HEAP_U32(), PThread.mainThreadBlock + 104 >> 2, tlsMemory);
-          Atomics.store(GROWABLE_HEAP_U32(), PThread.mainThreadBlock + 40 >> 2, PThread.mainThreadBlock);
-          Atomics.store(GROWABLE_HEAP_U32(), PThread.mainThreadBlock + 44 >> 2, 42)
-        },
-        initWorker: function() {},
-        pthreads: {},
-        threadExitHandlers: [],
-        setThreadStatus: function() {},
-        runExitHandlers: function() {
-          while (PThread.threadExitHandlers.length > 0) {
-            PThread.threadExitHandlers.pop()()
-          }
-          if (ENVIRONMENT_IS_PTHREAD && threadInfoStruct) ___pthread_tsd_run_dtors()
-        },
-        threadExit: function(exitCode) {
-          var tb = _pthread_self();
-          if (tb) {
-            Atomics.store(GROWABLE_HEAP_U32(), tb + 4 >> 2, exitCode);
-            Atomics.store(GROWABLE_HEAP_U32(), tb + 0 >> 2, 1);
-            Atomics.store(GROWABLE_HEAP_U32(), tb + 60 >> 2, 1);
-            Atomics.store(GROWABLE_HEAP_U32(), tb + 64 >> 2, 0);
-            PThread.runExitHandlers();
-            _emscripten_futex_wake(tb + 0, 2147483647);
-            registerPthreadPtr(0, 0, 0);
-            threadInfoStruct = 0;
-            if (ENVIRONMENT_IS_PTHREAD) {
-              postMessage({
-                "cmd": "exit"
-              })
-            }
-          }
-        },
-        threadCancel: function() {
-          PThread.runExitHandlers();
-          Atomics.store(GROWABLE_HEAP_U32(), threadInfoStruct + 4 >> 2, -1);
-          Atomics.store(GROWABLE_HEAP_U32(), threadInfoStruct + 0 >> 2, 1);
-          _emscripten_futex_wake(threadInfoStruct + 0, 2147483647);
-          threadInfoStruct = selfThreadId = 0;
-          registerPthreadPtr(0, 0, 0);
-          postMessage({
-            "cmd": "cancelDone"
-          })
-        },
-        terminateAllThreads: function() {
-          for (var t in PThread.pthreads) {
-            var pthread = PThread.pthreads[t];
-            if (pthread && pthread.worker) {
-              PThread.returnWorkerToPool(pthread.worker)
-            }
-          }
-          PThread.pthreads = {};
-          for (var i = 0; i < PThread.unusedWorkers.length; ++i) {
-            var worker = PThread.unusedWorkers[i];
-            worker.terminate()
-          }
-          PThread.unusedWorkers = [];
-          for (var i = 0; i < PThread.runningWorkers.length; ++i) {
-            var worker = PThread.runningWorkers[i];
-            var pthread = worker.pthread;
-            PThread.freeThreadData(pthread);
-            worker.terminate()
-          }
-          PThread.runningWorkers = []
-        },
-        freeThreadData: function(pthread) {
-          if (!pthread) return;
-          if (pthread.threadInfoStruct) {
-            var tlsMemory = GROWABLE_HEAP_I32()[pthread.threadInfoStruct + 104 >> 2];
-            GROWABLE_HEAP_I32()[pthread.threadInfoStruct + 104 >> 2] = 0;
-            _free(tlsMemory);
-            _free(pthread.threadInfoStruct)
-          }
-          pthread.threadInfoStruct = 0;
-          if (pthread.allocatedOwnStack && pthread.stackBase) _free(pthread.stackBase);
-          pthread.stackBase = 0;
-          if (pthread.worker) pthread.worker.pthread = null
-        },
-        returnWorkerToPool: function(worker) {
-          delete PThread.pthreads[worker.pthread.thread];
-          PThread.unusedWorkers.push(worker);
-          PThread.runningWorkers.splice(PThread.runningWorkers.indexOf(worker), 1);
-          PThread.freeThreadData(worker.pthread);
-          worker.pthread = undefined
-        },
-        receiveObjectTransfer: function(data) {},
-        loadWasmModuleToWorker: function(worker, onFinishedLoading) {
-          worker.onmessage = function(e) {
-            var d = e["data"];
-            var cmd = d["cmd"];
-            if (worker.pthread) PThread.currentProxiedOperationCallerThread = worker.pthread.threadInfoStruct;
-            if (d["targetThread"] && d["targetThread"] != _pthread_self()) {
-              var thread = PThread.pthreads[d.targetThread];
-              if (thread) {
-                thread.worker.postMessage(e.data, d["transferList"])
-              } else {
-                console.error('Internal error! Worker sent a message "' + cmd + '" to target pthread ' + d["targetThread"] + ", but that thread no longer exists!")
-              }
-              PThread.currentProxiedOperationCallerThread = undefined;
-              return
-            }
-            if (cmd === "processQueuedMainThreadWork") {
-              _emscripten_main_thread_process_queued_calls()
-            } else if (cmd === "spawnThread") {
-              spawnThread(e.data)
-            } else if (cmd === "cleanupThread") {
-              cleanupThread(d["thread"])
-            } else if (cmd === "killThread") {
-              killThread(d["thread"])
-            } else if (cmd === "cancelThread") {
-              cancelThread(d["thread"])
-            } else if (cmd === "loaded") {
-              worker.loaded = true;
-              if (onFinishedLoading) onFinishedLoading(worker);
-              if (worker.runPthread) {
-                worker.runPthread();
-                delete worker.runPthread
-              }
-            } else if (cmd === "print") {
-              out("Thread " + d["threadId"] + ": " + d["text"])
-            } else if (cmd === "printErr") {
-              err("Thread " + d["threadId"] + ": " + d["text"])
-            } else if (cmd === "alert") {
-              alert("Thread " + d["threadId"] + ": " + d["text"])
-            } else if (cmd === "exit") {
-              var detached = worker.pthread && Atomics.load(GROWABLE_HEAP_U32(), worker.pthread.thread + 68 >> 2);
-              if (detached) {
-                PThread.returnWorkerToPool(worker)
-              }
-            } else if (cmd === "cancelDone") {
-              PThread.returnWorkerToPool(worker)
-            } else if (cmd === "objectTransfer") {
-              PThread.receiveObjectTransfer(e.data)
-            } else if (e.data.target === "setimmediate") {
-              worker.postMessage(e.data)
-            } else {
-              err("worker sent an unknown command " + cmd)
-            }
-            PThread.currentProxiedOperationCallerThread = undefined
-          };
-          worker.onerror = function(e) {
-            err("pthread sent an error! " + e.filename + ":" + e.lineno + ": " + e.message)
-          };
-          if (ENVIRONMENT_IS_NODE) {
-            worker.on("message", function(data) {
-              worker.onmessage({
-                data: data
-              })
-            });
-            worker.on("error", function(data) {
-              worker.onerror(data)
-            });
-            worker.on("exit", function(data) {
-              console.log("worker exited - TODO: update the worker queue?")
-            })
-          }
-          worker.postMessage({
-            "cmd": "load",
-            "urlOrBlob": Module["mainScriptUrlOrBlob"] || _scriptDir,
-            "wasmMemory": wasmMemory,
-            "wasmModule": wasmModule,
-            "DYNAMIC_BASE": DYNAMIC_BASE,
-            "DYNAMICTOP_PTR": DYNAMICTOP_PTR
-          })
-        },
-        allocateUnusedWorker: function() {
-          var pthreadMainJs = locateFile("love.worker.js");
-          PThread.unusedWorkers.push(new Worker(pthreadMainJs))
-        },
-        getNewWorker: function() {
-          if (PThread.unusedWorkers.length == 0) {
-            PThread.allocateUnusedWorker();
-            PThread.loadWasmModuleToWorker(PThread.unusedWorkers[0])
-          }
-          if (PThread.unusedWorkers.length > 0) return PThread.unusedWorkers.pop();
-          else return null
-        },
-        busySpinWait: function(msecs) {
-          var t = performance.now() + msecs;
-          while (performance.now() < t) {}
-        }
-      };
-
-      function establishStackSpace(stackTop, stackMax) {
-        STACK_BASE = STACKTOP = stackTop;
-        STACK_MAX = stackMax;
-        stackRestore(stackTop)
-      }
-      Module["establishStackSpace"] = establishStackSpace;
-
-      function getNoExitRuntime() {
-        return noExitRuntime
-      }
-      Module["getNoExitRuntime"] = getNoExitRuntime;
 
       function jsStackTrace() {
         var err = new Error;
@@ -1798,21 +784,8 @@ var Love = (function() {
         if (Module["extraStackTrace"]) js += "\n" + Module["extraStackTrace"]();
         return demangleAll(js)
       }
-
-      function ___assert_fail(condition, filename, line, func) {
-        abort("Assertion failed: " + UTF8ToString(condition) + ", at: " + [filename ? UTF8ToString(filename) : "unknown filename", line, func ? UTF8ToString(func) : "unknown function"])
-      }
       var _emscripten_get_now;
-      if (ENVIRONMENT_IS_NODE) {
-        _emscripten_get_now = function() {
-          var t = process["hrtime"]();
-          return t[0] * 1e3 + t[1] / 1e6
-        }
-      } else if (ENVIRONMENT_IS_PTHREAD) {
-        _emscripten_get_now = function() {
-          return performance.now() - Module["__performance_now_clock_drift"]
-        }
-      } else if (typeof dateNow !== "undefined") {
+      if (typeof dateNow !== "undefined") {
         _emscripten_get_now = dateNow
       } else _emscripten_get_now = function() {
         return performance.now()
@@ -1820,7 +793,8 @@ var Love = (function() {
       var _emscripten_get_now_is_monotonic = true;
 
       function setErrNo(value) {
-        GROWABLE_HEAP_I32()[___errno_location() >> 2] = value;
+        var errno = Module.asm.__errno_location()
+        HEAP32[errno >> 2] = value;
         return value
       }
 
@@ -1834,8 +808,8 @@ var Love = (function() {
           setErrNo(28);
           return -1
         }
-        GROWABLE_HEAP_I32()[tp >> 2] = now / 1e3 | 0;
-        GROWABLE_HEAP_I32()[tp + 4 >> 2] = now % 1e3 * 1e3 * 1e3 | 0;
+        HEAP32[tp >> 2] = now / 1e3 | 0;
+        HEAP32[tp + 4 >> 2] = now % 1e3 * 1e3 * 1e3 | 0;
         return 0
       }
 
@@ -1856,7 +830,7 @@ var Love = (function() {
       }
 
       function _atexit(func, arg) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(1, 1, func, arg)
+        console.log('_atexit');
       }
 
       function ___cxa_atexit(a0, a1) {
@@ -1867,33 +841,33 @@ var Love = (function() {
         this.excPtr = excPtr;
         this.ptr = excPtr - ExceptionInfoAttrs.SIZE;
         this.set_type = function(type) {
-          GROWABLE_HEAP_I32()[this.ptr + ExceptionInfoAttrs.TYPE_OFFSET >> 2] = type
+          HEAP32[this.ptr + ExceptionInfoAttrs.TYPE_OFFSET >> 2] = type
         };
         this.get_type = function() {
-          return GROWABLE_HEAP_I32()[this.ptr + ExceptionInfoAttrs.TYPE_OFFSET >> 2]
+          return HEAP32[this.ptr + ExceptionInfoAttrs.TYPE_OFFSET >> 2]
         };
         this.set_destructor = function(destructor) {
-          GROWABLE_HEAP_I32()[this.ptr + ExceptionInfoAttrs.DESTRUCTOR_OFFSET >> 2] = destructor
+          HEAP32[this.ptr + ExceptionInfoAttrs.DESTRUCTOR_OFFSET >> 2] = destructor
         };
         this.get_destructor = function() {
-          return GROWABLE_HEAP_I32()[this.ptr + ExceptionInfoAttrs.DESTRUCTOR_OFFSET >> 2]
+          return HEAP32[this.ptr + ExceptionInfoAttrs.DESTRUCTOR_OFFSET >> 2]
         };
         this.set_refcount = function(refcount) {
-          GROWABLE_HEAP_I32()[this.ptr + ExceptionInfoAttrs.REFCOUNT_OFFSET >> 2] = refcount
+          HEAP32[this.ptr + ExceptionInfoAttrs.REFCOUNT_OFFSET >> 2] = refcount
         };
         this.set_caught = function(caught) {
           caught = caught ? 1 : 0;
-          GROWABLE_HEAP_I8()[this.ptr + ExceptionInfoAttrs.CAUGHT_OFFSET >> 0] = caught
+          HEAP8[this.ptr + ExceptionInfoAttrs.CAUGHT_OFFSET >> 0] = caught
         };
         this.get_caught = function() {
-          return GROWABLE_HEAP_I8()[this.ptr + ExceptionInfoAttrs.CAUGHT_OFFSET >> 0] != 0
+          return HEAP8[this.ptr + ExceptionInfoAttrs.CAUGHT_OFFSET >> 0] != 0
         };
         this.set_rethrown = function(rethrown) {
           rethrown = rethrown ? 1 : 0;
-          GROWABLE_HEAP_I8()[this.ptr + ExceptionInfoAttrs.RETHROWN_OFFSET >> 0] = rethrown
+          HEAP8[this.ptr + ExceptionInfoAttrs.RETHROWN_OFFSET >> 0] = rethrown
         };
         this.get_rethrown = function() {
-          return GROWABLE_HEAP_I8()[this.ptr + ExceptionInfoAttrs.RETHROWN_OFFSET >> 0] != 0
+          return HEAP8[this.ptr + ExceptionInfoAttrs.RETHROWN_OFFSET >> 0] != 0
         };
         this.init = function(type, destructor) {
           this.set_type(type);
@@ -1903,10 +877,12 @@ var Love = (function() {
           this.set_rethrown(false)
         };
         this.add_ref = function() {
-          Atomics.add(GROWABLE_HEAP_I32(), this.ptr + ExceptionInfoAttrs.REFCOUNT_OFFSET >> 2, 1)
+          var value = HEAP32[this.ptr + ExceptionInfoAttrs.REFCOUNT_OFFSET >> 2];
+          HEAP32[this.ptr + ExceptionInfoAttrs.REFCOUNT_OFFSET >> 2] = value + 1
         };
         this.release_ref = function() {
-          var prev = Atomics.sub(GROWABLE_HEAP_I32(), this.ptr + ExceptionInfoAttrs.REFCOUNT_OFFSET >> 2, 1);
+          var prev = HEAP32[this.ptr + ExceptionInfoAttrs.REFCOUNT_OFFSET >> 2];
+          HEAP32[this.ptr + ExceptionInfoAttrs.REFCOUNT_OFFSET >> 2] = prev - 1;
           return prev === 1
         }
       }
@@ -1917,23 +893,23 @@ var Love = (function() {
           this.ptr = 0
         };
         this.set_base_ptr = function(basePtr) {
-          GROWABLE_HEAP_I32()[this.ptr >> 2] = basePtr
+          HEAP32[this.ptr >> 2] = basePtr
         };
         this.get_base_ptr = function() {
-          return GROWABLE_HEAP_I32()[this.ptr >> 2]
+          return HEAP32[this.ptr >> 2]
         };
         this.set_adjusted_ptr = function(adjustedPtr) {
           var ptrSize = 4;
-          GROWABLE_HEAP_I32()[this.ptr + ptrSize >> 2] = adjustedPtr
+          HEAP32[this.ptr + ptrSize >> 2] = adjustedPtr
         };
         this.get_adjusted_ptr = function() {
           var ptrSize = 4;
-          return GROWABLE_HEAP_I32()[this.ptr + ptrSize >> 2]
+          return HEAP32[this.ptr + ptrSize >> 2]
         };
         this.get_exception_ptr = function() {
           var isPointer = ___cxa_is_pointer_type(this.get_exception_info().get_type());
           if (isPointer) {
-            return GROWABLE_HEAP_I32()[this.get_base_ptr() >> 2]
+            return HEAP32[this.get_base_ptr() >> 2]
           }
           var adjusted = this.get_adjusted_ptr();
           if (adjusted !== 0) return adjusted;
@@ -1981,7 +957,7 @@ var Love = (function() {
         if (info.release_ref() && !info.get_rethrown()) {
           var destructor = info.get_destructor();
           if (destructor) {
-            Module["dynCall_ii"](destructor, info.excPtr)
+            Module.asm.dynCall_ii(destructor, info.excPtr)
           }
           ___cxa_free_exception(info.excPtr)
         }
@@ -2018,15 +994,15 @@ var Love = (function() {
           return (setTempRet0(0), catchInfo.ptr) | 0
         }
         var typeArray = Array.prototype.slice.call(arguments);
-        var thrownBuf = 1920096;
-        GROWABLE_HEAP_I32()[thrownBuf >> 2] = thrown;
+        var thrownBuf = 1917376;
+        HEAP32[thrownBuf >> 2] = thrown;
         for (var i = 0; i < typeArray.length; i++) {
           var caughtType = typeArray[i];
           if (caughtType === 0 || caughtType === thrownType) {
             break
           }
           if (___cxa_can_catch(caughtType, thrownType, thrownBuf)) {
-            var adjusted = GROWABLE_HEAP_I32()[thrownBuf >> 2];
+            var adjusted = HEAP32[thrownBuf >> 2];
             if (thrown !== adjusted) {
               catchInfo.set_adjusted_ptr(adjusted)
             }
@@ -2049,15 +1025,15 @@ var Love = (function() {
           return (setTempRet0(0), catchInfo.ptr) | 0
         }
         var typeArray = Array.prototype.slice.call(arguments);
-        var thrownBuf = 1920096;
-        GROWABLE_HEAP_I32()[thrownBuf >> 2] = thrown;
+        var thrownBuf = 1917376;
+        HEAP32[thrownBuf >> 2] = thrown;
         for (var i = 0; i < typeArray.length; i++) {
           var caughtType = typeArray[i];
           if (caughtType === 0 || caughtType === thrownType) {
             break
           }
           if (___cxa_can_catch(caughtType, thrownType, thrownBuf)) {
-            var adjusted = GROWABLE_HEAP_I32()[thrownBuf >> 2];
+            var adjusted = HEAP32[thrownBuf >> 2];
             if (thrown !== adjusted) {
               catchInfo.set_adjusted_ptr(adjusted)
             }
@@ -2101,6 +1077,8 @@ var Love = (function() {
         setErrNo(63);
         return -1
       }
+      
+      // paths objects
       var PATH = {
         splitPath: function(filename) {
           var splitPathRe = /^(\/?|)([\s\S]*?)((?:\.{1,2}|[^\/]+?|)(\.[^.\/]*|))(?:[\/]*)$/;
@@ -2170,6 +1148,8 @@ var Love = (function() {
           return PATH.normalize(l + "/" + r)
         }
       };
+
+      // another paths object
       var PATH_FS = {
         resolve: function() {
           var resolvedPath = "",
@@ -2223,6 +1203,8 @@ var Love = (function() {
           return outputParts.join("/")
         }
       };
+
+      // input functionality to lua?
       var TTY = {
         ttys: [],
         init: function() {},
@@ -2295,50 +1277,30 @@ var Love = (function() {
           get_char: function(tty) {
             if (!tty.input.length) {
               var result = null;
-              if (ENVIRONMENT_IS_NODE) {
-                var BUFSIZE = 256;
-                var buf = Buffer.alloc ? Buffer.alloc(BUFSIZE) : new Buffer(BUFSIZE);
-                var bytesRead = 0;
-                try {
-                  bytesRead = nodeFS.readSync(process.stdin.fd, buf, 0, BUFSIZE, null)
-                } catch (e) {
-                  if (e.toString().indexOf("EOF") != -1) bytesRead = 0;
-                  else throw e
-                }
-                if (bytesRead > 0) {
-                  result = buf.slice(0, bytesRead).toString("utf-8")
-                } else {
-                  result = null
-                }
-              } else if (typeof window != "undefined" && typeof window.prompt == "function") {
+              if (typeof window != "undefined" && typeof window.prompt == "function") {
                 result = window.prompt("Input: ");
                 if (result !== null) {
                   result += "\n"
                 }
-              } else if (typeof readline == "function") {
-                result = readline();
-                if (result !== null) {
-                  result += "\n"
-                }
               }
-              if (!result) {
-                return null
-              }
+              if (!result)
+                return null;
               tty.input = intArrayFromString(result, true)
             }
             return tty.input.shift()
           },
           put_char: function(tty, val) {
             if (val === null || val === 10) {
-              out(UTF8ArrayToString(tty.output, 0));
+              Module.print(UTF8ArrayToString(tty.output, 0));
               tty.output = []
             } else {
-              if (val != 0) tty.output.push(val)
+              if (val != 0)
+                tty.output.push(val)
             }
           },
           flush: function(tty) {
             if (tty.output && tty.output.length > 0) {
-              out(UTF8ArrayToString(tty.output, 0));
+              Module.print(UTF8ArrayToString(tty.output, 0));
               tty.output = []
             }
           }
@@ -2346,7 +1308,7 @@ var Love = (function() {
         default_tty1_ops: {
           put_char: function(tty, val) {
             if (val === null || val === 10) {
-              err(UTF8ArrayToString(tty.output, 0));
+              Module.warn(UTF8ArrayToString(tty.output, 0));
               tty.output = []
             } else {
               if (val != 0) tty.output.push(val)
@@ -2354,12 +1316,14 @@ var Love = (function() {
           },
           flush: function(tty) {
             if (tty.output && tty.output.length > 0) {
-              err(UTF8ArrayToString(tty.output, 0));
+              Module.warn(UTF8ArrayToString(tty.output, 0));
               tty.output = []
             }
           }
         }
       };
+      
+      // Filesystem object
       var MEMFS = {
         ops_table: null,
         mount: function(mount) {
@@ -2592,7 +1556,7 @@ var Love = (function() {
             return size
           },
           write: function(stream, buffer, offset, length, position, canOwn) {
-            if (buffer.buffer === GROWABLE_HEAP_I8().buffer) {
+            if (buffer.buffer === HEAP8.buffer) {
               canOwn = false
             }
             if (!length) return 0;
@@ -2665,7 +1629,7 @@ var Love = (function() {
               if (!ptr) {
                 throw new FS.ErrnoError(48)
               }
-              GROWABLE_HEAP_I8().set(contents, ptr)
+              HEAP8.set(contents, ptr)
             }
             return {
               ptr: ptr,
@@ -2684,6 +1648,8 @@ var Love = (function() {
           }
         }
       };
+
+      // Another filesystem object
       var IDBFS = {
         dbs: {},
         indexedDB: function() {
@@ -2964,6 +1930,8 @@ var Love = (function() {
           })
         }
       };
+      
+      // Yet another filesystem object
       var FS = {
         root: null,
         mounts: [],
@@ -2986,7 +1954,8 @@ var Love = (function() {
         filesystems: null,
         syncFSRequests: 0,
         handleFSError: function(e) {
-          if (!(e instanceof FS.ErrnoError)) throw e + " : " + stackTrace();
+          if (!(e instanceof FS.ErrnoError))
+            throw e + " : " + stackTrace();
           return setErrNo(e.errno)
         },
         lookupPath: function(path, opts) {
@@ -3333,7 +2302,7 @@ var Love = (function() {
           }
           FS.syncFSRequests++;
           if (FS.syncFSRequests > 1) {
-            err("warning: " + FS.syncFSRequests + " FS.syncfs operations in flight at once, probably just doing extra work")
+            Module.warn("warning: " + FS.syncFSRequests + " FS.syncfs operations in flight at once, probably just doing extra work")
           }
           var mounts = FS.getMounts(FS.root.mount);
           var completed = 0;
@@ -3563,7 +2532,7 @@ var Love = (function() {
               FS.trackingDelegate["willMovePath"](old_path, new_path)
             }
           } catch (e) {
-            err("FS.trackingDelegate['willMovePath']('" + old_path + "', '" + new_path + "') threw an exception: " + e.message)
+            Module.warn("FS.trackingDelegate['willMovePath']('" + old_path + "', '" + new_path + "') threw an exception: " + e.message)
           }
           FS.hashRemoveNode(old_node);
           try {
@@ -3576,7 +2545,7 @@ var Love = (function() {
           try {
             if (FS.trackingDelegate["onMovePath"]) FS.trackingDelegate["onMovePath"](old_path, new_path)
           } catch (e) {
-            err("FS.trackingDelegate['onMovePath']('" + old_path + "', '" + new_path + "') threw an exception: " + e.message)
+            Module.warn("FS.trackingDelegate['onMovePath']('" + old_path + "', '" + new_path + "') threw an exception: " + e.message)
           }
         },
         rmdir: function(path) {
@@ -3601,14 +2570,14 @@ var Love = (function() {
               FS.trackingDelegate["willDeletePath"](path)
             }
           } catch (e) {
-            err("FS.trackingDelegate['willDeletePath']('" + path + "') threw an exception: " + e.message)
+            Module.warn("FS.trackingDelegate['willDeletePath']('" + path + "') threw an exception: " + e.message)
           }
           parent.node_ops.rmdir(parent, name);
           FS.destroyNode(node);
           try {
             if (FS.trackingDelegate["onDeletePath"]) FS.trackingDelegate["onDeletePath"](path)
           } catch (e) {
-            err("FS.trackingDelegate['onDeletePath']('" + path + "') threw an exception: " + e.message)
+            Module.warn("FS.trackingDelegate['onDeletePath']('" + path + "') threw an exception: " + e.message)
           }
         },
         readdir: function(path) {
@@ -3643,14 +2612,14 @@ var Love = (function() {
               FS.trackingDelegate["willDeletePath"](path)
             }
           } catch (e) {
-            err("FS.trackingDelegate['willDeletePath']('" + path + "') threw an exception: " + e.message)
+            Module.warn("FS.trackingDelegate['willDeletePath']('" + path + "') threw an exception: " + e.message)
           }
           parent.node_ops.unlink(parent, name);
           FS.destroyNode(node);
           try {
             if (FS.trackingDelegate["onDeletePath"]) FS.trackingDelegate["onDeletePath"](path)
           } catch (e) {
-            err("FS.trackingDelegate['onDeletePath']('" + path + "') threw an exception: " + e.message)
+            Module.warn("FS.trackingDelegate['onDeletePath']('" + path + "') threw an exception: " + e.message)
           }
         },
         readlink: function(path) {
@@ -3820,6 +2789,7 @@ var Love = (function() {
             }
           }
           if (!node) {
+            // this line causes a crash when loading non-existent files
             throw new FS.ErrnoError(44)
           }
           if (FS.isChrdev(node.mode)) {
@@ -3855,7 +2825,7 @@ var Love = (function() {
             if (!FS.readFiles) FS.readFiles = {};
             if (!(path in FS.readFiles)) {
               FS.readFiles[path] = 1;
-              err("FS.trackingDelegate error on read file: " + path)
+              Module.warn("FS.trackingDelegate error on read file: " + path)
             }
           }
           try {
@@ -3870,7 +2840,7 @@ var Love = (function() {
               FS.trackingDelegate["onOpenFile"](path, trackingFlags)
             }
           } catch (e) {
-            err("FS.trackingDelegate['onOpenFile']('" + path + "', flags) threw an exception: " + e.message)
+            Module.warn("FS.trackingDelegate['onOpenFile']('" + path + "', flags) threw an exception: " + e.message)
           }
           return stream
         },
@@ -3963,7 +2933,7 @@ var Love = (function() {
           try {
             if (stream.path && FS.trackingDelegate["onWriteToFile"]) FS.trackingDelegate["onWriteToFile"](stream.path)
           } catch (e) {
-            err("FS.trackingDelegate['onWriteToFile']('" + stream.path + "') threw an exception: " + e.message)
+            Module.warn("FS.trackingDelegate['onWriteToFile']('" + stream.path + "') threw an exception: " + e.message)
           }
           return bytesWritten
         },
@@ -4068,9 +3038,11 @@ var Love = (function() {
           FS.currentPath = lookup.path
         },
         createDefaultDirectories: function() {
-          FS.mkdir("/tmp");
-          FS.mkdir("/home");
-          FS.mkdir("/home/web_user")
+          //FS.mkdir("/tmp");
+          //FS.mkdirTree(environment["TEMP"]);
+          // create home directory
+          //FS.mkdir("/home");
+          FS.mkdirTree(Module.env["HOME"]);
         },
         createDefaultDevices: function() {
           FS.mkdir("/dev");
@@ -4094,28 +3066,23 @@ var Love = (function() {
               crypto.getRandomValues(randomBuffer);
               return randomBuffer[0]
             }
-          } else if (ENVIRONMENT_IS_NODE) {
-            try {
-              var crypto_module = require("crypto");
-              random_device = function() {
-                return crypto_module["randomBytes"](1)[0]
-              }
-            } catch (e) {}
-          } else {}
+          }
           if (!random_device) {
             random_device = function() {
-              abort("random_device")
+              Module.abort("random_device")
             }
           }
           FS.createDevice("/dev", "random", random_device);
           FS.createDevice("/dev", "urandom", random_device);
-          FS.mkdir("/dev/shm");
-          FS.mkdir("/dev/shm/tmp")
+          //FS.mkdir("/dev/shm");
+          //FS.mkdir("/dev/shm/tmp")
+          FS.mkdirTree("/dev/shm/tmp");
         },
         createSpecialDirectories: function() {
-          FS.mkdir("/proc");
-          FS.mkdir("/proc/self");
-          FS.mkdir("/proc/self/fd");
+          //FS.mkdir("/proc");
+          //FS.mkdir("/proc/self");
+          //FS.mkdir("/proc/self/fd");
+          FS.mkdirTree("/proc/self/fd");
           FS.mount({
             mount: function() {
               var node = FS.createNode("/proc/self", "fd", 16384 | 511, 73);
@@ -4193,7 +3160,9 @@ var Love = (function() {
           }
         },
         init: function(input, output, error) {
-          FS.init.initialized = true;
+          if (FS.initialized)
+            return;
+          FS.initialized = true;
           FS.ensureErrnoError();
           Module["stdin"] = input || Module["stdin"];
           Module["stdout"] = output || Module["stdout"];
@@ -4201,7 +3170,9 @@ var Love = (function() {
           FS.createStandardStreams()
         },
         quit: function() {
-          FS.init.initialized = false;
+          if (!FS.initialized)
+            return;
+          FS.initialized = false;
           var fflush = Module["_fflush"];
           if (fflush) fflush(0);
           for (var i = 0; i < FS.streams.length; i++) {
@@ -4374,203 +3345,7 @@ var Love = (function() {
           var path = PATH.join2(typeof parent === "string" ? parent : FS.getPath(parent), name);
           return FS.symlink(target, path)
         },
-        forceLoadFile: function(obj) {
-          if (obj.isDevice || obj.isFolder || obj.link || obj.contents) return true;
-          var success = true;
-          if (typeof XMLHttpRequest !== "undefined") {
-            throw new Error("Lazy loading should have been performed (contents set) in createLazyFile, but it was not. Lazy loading only works in web workers. Use --embed-file or --preload-file in emcc on the main thread.")
-          } else if (read_) {
-            try {
-              obj.contents = intArrayFromString(read_(obj.url), true);
-              obj.usedBytes = obj.contents.length
-            } catch (e) {
-              success = false
-            }
-          } else {
-            throw new Error("Cannot load without read() or XMLHttpRequest.")
-          }
-          if (!success) setErrNo(29);
-          return success
-        },
-        createLazyFile: function(parent, name, url, canRead, canWrite) {
-          function LazyUint8Array() {
-            this.lengthKnown = false;
-            this.chunks = []
-          }
-          LazyUint8Array.prototype.get = function LazyUint8Array_get(idx) {
-            if (idx > this.length - 1 || idx < 0) {
-              return undefined
-            }
-            var chunkOffset = idx % this.chunkSize;
-            var chunkNum = idx / this.chunkSize | 0;
-            return this.getter(chunkNum)[chunkOffset]
-          };
-          LazyUint8Array.prototype.setDataGetter = function LazyUint8Array_setDataGetter(getter) {
-            this.getter = getter
-          };
-          LazyUint8Array.prototype.cacheLength = function LazyUint8Array_cacheLength() {
-            var xhr = new XMLHttpRequest;
-            xhr.open("HEAD", url, false);
-            xhr.send(null);
-            if (!(xhr.status >= 200 && xhr.status < 300 || xhr.status === 304)) throw new Error("Couldn't load " + url + ". Status: " + xhr.status);
-            var datalength = Number(xhr.getResponseHeader("Content-length"));
-            var header;
-            var hasByteServing = (header = xhr.getResponseHeader("Accept-Ranges")) && header === "bytes";
-            var usesGzip = (header = xhr.getResponseHeader("Content-Encoding")) && header === "gzip";
-            var chunkSize = 1024 * 1024;
-            if (!hasByteServing) chunkSize = datalength;
-            var doXHR = function(from, to) {
-              if (from > to) throw new Error("invalid range (" + from + ", " + to + ") or no bytes requested!");
-              if (to > datalength - 1) throw new Error("only " + datalength + " bytes available! programmer error!");
-              var xhr = new XMLHttpRequest;
-              xhr.open("GET", url, false);
-              if (datalength !== chunkSize) xhr.setRequestHeader("Range", "bytes=" + from + "-" + to);
-              if (typeof Uint8Array != "undefined") xhr.responseType = "arraybuffer";
-              if (xhr.overrideMimeType) {
-                xhr.overrideMimeType("text/plain; charset=x-user-defined")
-              }
-              xhr.send(null);
-              if (!(xhr.status >= 200 && xhr.status < 300 || xhr.status === 304)) throw new Error("Couldn't load " + url + ". Status: " + xhr.status);
-              if (xhr.response !== undefined) {
-                return new Uint8Array(xhr.response || [])
-              } else {
-                return intArrayFromString(xhr.responseText || "", true)
-              }
-            };
-            var lazyArray = this;
-            lazyArray.setDataGetter(function(chunkNum) {
-              var start = chunkNum * chunkSize;
-              var end = (chunkNum + 1) * chunkSize - 1;
-              end = Math.min(end, datalength - 1);
-              if (typeof lazyArray.chunks[chunkNum] === "undefined") {
-                lazyArray.chunks[chunkNum] = doXHR(start, end)
-              }
-              if (typeof lazyArray.chunks[chunkNum] === "undefined") throw new Error("doXHR failed!");
-              return lazyArray.chunks[chunkNum]
-            });
-            if (usesGzip || !datalength) {
-              chunkSize = datalength = 1;
-              datalength = this.getter(0).length;
-              chunkSize = datalength;
-              out("LazyFiles on gzip forces download of the whole file when length is accessed")
-            }
-            this._length = datalength;
-            this._chunkSize = chunkSize;
-            this.lengthKnown = true
-          };
-          if (typeof XMLHttpRequest !== "undefined") {
-            if (!ENVIRONMENT_IS_WORKER) throw "Cannot do synchronous binary XHRs outside webworkers in modern browsers. Use --embed-file or --preload-file in emcc";
-            var lazyArray = new LazyUint8Array;
-            Object.defineProperties(lazyArray, {
-              length: {
-                get: function() {
-                  if (!this.lengthKnown) {
-                    this.cacheLength()
-                  }
-                  return this._length
-                }
-              },
-              chunkSize: {
-                get: function() {
-                  if (!this.lengthKnown) {
-                    this.cacheLength()
-                  }
-                  return this._chunkSize
-                }
-              }
-            });
-            var properties = {
-              isDevice: false,
-              contents: lazyArray
-            }
-          } else {
-            var properties = {
-              isDevice: false,
-              url: url
-            }
-          }
-          var node = FS.createFile(parent, name, properties, canRead, canWrite);
-          if (properties.contents) {
-            node.contents = properties.contents
-          } else if (properties.url) {
-            node.contents = null;
-            node.url = properties.url
-          }
-          Object.defineProperties(node, {
-            usedBytes: {
-              get: function() {
-                return this.contents.length
-              }
-            }
-          });
-          var stream_ops = {};
-          var keys = Object.keys(node.stream_ops);
-          keys.forEach(function(key) {
-            var fn = node.stream_ops[key];
-            stream_ops[key] = function forceLoadLazyFile() {
-              if (!FS.forceLoadFile(node)) {
-                throw new FS.ErrnoError(29)
-              }
-              return fn.apply(null, arguments)
-            }
-          });
-          stream_ops.read = function stream_ops_read(stream, buffer, offset, length, position) {
-            if (!FS.forceLoadFile(node)) {
-              throw new FS.ErrnoError(29)
-            }
-            var contents = stream.node.contents;
-            if (position >= contents.length) return 0;
-            var size = Math.min(contents.length - position, length);
-            if (contents.slice) {
-              for (var i = 0; i < size; i++) {
-                buffer[offset + i] = contents[position + i]
-              }
-            } else {
-              for (var i = 0; i < size; i++) {
-                buffer[offset + i] = contents.get(position + i)
-              }
-            }
-            return size
-          };
-          node.stream_ops = stream_ops;
-          return node
-        },
-        createPreloadedFile: function(parent, name, url, canRead, canWrite, onload, onerror, dontCreateFile, canOwn, preFinish) {
-          Browser.init();
-          var fullname = name ? PATH_FS.resolve(PATH.join2(parent, name)) : parent;
-          var dep = getUniqueRunDependency("cp " + fullname);
 
-          function processData(byteArray) {
-            function finish(byteArray) {
-              if (preFinish) preFinish();
-              if (!dontCreateFile) {
-                FS.createDataFile(parent, name, byteArray, canRead, canWrite, canOwn)
-              }
-              if (onload) onload();
-              removeRunDependency(dep)
-            }
-            var handled = false;
-            Module["preloadPlugins"].forEach(function(plugin) {
-              if (handled) return;
-              if (plugin["canHandle"](fullname)) {
-                plugin["handle"](byteArray, fullname, finish, function() {
-                  if (onerror) onerror();
-                  removeRunDependency(dep)
-                });
-                handled = true
-              }
-            });
-            if (!handled) finish(byteArray)
-          }
-          addRunDependency(dep);
-          if (typeof url == "string") {
-            Browser.asyncLoad(url, function(byteArray) {
-              processData(byteArray)
-            }, onerror)
-          } else {
-            processData(url)
-          }
-        },
         indexedDB: function() {
           return window.indexedDB || window.mozIndexedDB || window.webkitIndexedDB || window.msIndexedDB
         },
@@ -4589,7 +3364,7 @@ var Love = (function() {
             return onerror(e)
           }
           openRequest.onupgradeneeded = function openRequest_onupgradeneeded() {
-            out("creating db");
+            Module.print("creating db");
             var db = openRequest.result;
             db.createObjectStore(FS.DB_STORE_NAME)
           };
@@ -4669,10 +3444,12 @@ var Love = (function() {
         mmapAlloc: function(size) {
           var alignedSize = alignMemory(size, 16384);
           var ptr = _malloc(alignedSize);
-          while (size < alignedSize) GROWABLE_HEAP_I8()[ptr + size++] = 0;
+          while (size < alignedSize) HEAP8[ptr + size++] = 0;
           return ptr
         }
       };
+
+      // love.system functions
       var SYSCALLS = {
         mappings: {},
         DEFAULT_POLLMASK: 5,
@@ -4700,29 +3477,29 @@ var Love = (function() {
             }
             throw e
           }
-          GROWABLE_HEAP_I32()[buf >> 2] = stat.dev;
-          GROWABLE_HEAP_I32()[buf + 4 >> 2] = 0;
-          GROWABLE_HEAP_I32()[buf + 8 >> 2] = stat.ino;
-          GROWABLE_HEAP_I32()[buf + 12 >> 2] = stat.mode;
-          GROWABLE_HEAP_I32()[buf + 16 >> 2] = stat.nlink;
-          GROWABLE_HEAP_I32()[buf + 20 >> 2] = stat.uid;
-          GROWABLE_HEAP_I32()[buf + 24 >> 2] = stat.gid;
-          GROWABLE_HEAP_I32()[buf + 28 >> 2] = stat.rdev;
-          GROWABLE_HEAP_I32()[buf + 32 >> 2] = 0;
-          tempI64 = [stat.size >>> 0, (tempDouble = stat.size, +Math_abs(tempDouble) >= 1 ? tempDouble > 0 ? (Math_min(+Math_floor(tempDouble / 4294967296), 4294967295) | 0) >>> 0 : ~~+Math_ceil((tempDouble - +(~~tempDouble >>> 0)) / 4294967296) >>> 0 : 0)], GROWABLE_HEAP_I32()[buf + 40 >> 2] = tempI64[0], GROWABLE_HEAP_I32()[buf + 44 >> 2] = tempI64[1];
-          GROWABLE_HEAP_I32()[buf + 48 >> 2] = 4096;
-          GROWABLE_HEAP_I32()[buf + 52 >> 2] = stat.blocks;
-          GROWABLE_HEAP_I32()[buf + 56 >> 2] = stat.atime.getTime() / 1e3 | 0;
-          GROWABLE_HEAP_I32()[buf + 60 >> 2] = 0;
-          GROWABLE_HEAP_I32()[buf + 64 >> 2] = stat.mtime.getTime() / 1e3 | 0;
-          GROWABLE_HEAP_I32()[buf + 68 >> 2] = 0;
-          GROWABLE_HEAP_I32()[buf + 72 >> 2] = stat.ctime.getTime() / 1e3 | 0;
-          GROWABLE_HEAP_I32()[buf + 76 >> 2] = 0;
-          tempI64 = [stat.ino >>> 0, (tempDouble = stat.ino, +Math_abs(tempDouble) >= 1 ? tempDouble > 0 ? (Math_min(+Math_floor(tempDouble / 4294967296), 4294967295) | 0) >>> 0 : ~~+Math_ceil((tempDouble - +(~~tempDouble >>> 0)) / 4294967296) >>> 0 : 0)], GROWABLE_HEAP_I32()[buf + 80 >> 2] = tempI64[0], GROWABLE_HEAP_I32()[buf + 84 >> 2] = tempI64[1];
+          HEAP32[buf >> 2] = stat.dev;
+          HEAP32[buf + 4 >> 2] = 0;
+          HEAP32[buf + 8 >> 2] = stat.ino;
+          HEAP32[buf + 12 >> 2] = stat.mode;
+          HEAP32[buf + 16 >> 2] = stat.nlink;
+          HEAP32[buf + 20 >> 2] = stat.uid;
+          HEAP32[buf + 24 >> 2] = stat.gid;
+          HEAP32[buf + 28 >> 2] = stat.rdev;
+          HEAP32[buf + 32 >> 2] = 0;
+          tempI64 = [stat.size >>> 0, (tempDouble = stat.size, +Math.abs(tempDouble) >= 1 ? tempDouble > 0 ? (Math.min(+Math.floor(tempDouble / 4294967296), 4294967295) | 0) >>> 0 : ~~+Math_ceil((tempDouble - +(~~tempDouble >>> 0)) / 4294967296) >>> 0 : 0)], HEAP32[buf + 40 >> 2] = tempI64[0], HEAP32[buf + 44 >> 2] = tempI64[1];
+          HEAP32[buf + 48 >> 2] = 4096;
+          HEAP32[buf + 52 >> 2] = stat.blocks;
+          HEAP32[buf + 56 >> 2] = stat.atime.getTime() / 1e3 | 0;
+          HEAP32[buf + 60 >> 2] = 0;
+          HEAP32[buf + 64 >> 2] = stat.mtime.getTime() / 1e3 | 0;
+          HEAP32[buf + 68 >> 2] = 0;
+          HEAP32[buf + 72 >> 2] = stat.ctime.getTime() / 1e3 | 0;
+          HEAP32[buf + 76 >> 2] = 0;
+          tempI64 = [stat.ino >>> 0, (tempDouble = stat.ino, +Math.abs(tempDouble) >= 1 ? tempDouble > 0 ? (Math.min(+Math.floor(tempDouble / 4294967296), 4294967295) | 0) >>> 0 : ~~+Math_ceil((tempDouble - +(~~tempDouble >>> 0)) / 4294967296) >>> 0 : 0)], HEAP32[buf + 80 >> 2] = tempI64[0], HEAP32[buf + 84 >> 2] = tempI64[1];
           return 0
         },
         doMsync: function(addr, stream, len, flags, offset) {
-          var buffer = GROWABLE_HEAP_U8().slice(addr, addr + len);
+          var buffer = HEAPU8.slice(addr, addr + len);
           FS.msync(stream, buffer, offset, len, flags)
         },
         doMkdir: function(path, mode) {
@@ -4749,9 +3526,9 @@ var Love = (function() {
           if (bufsize <= 0) return -28;
           var ret = FS.readlink(path);
           var len = Math.min(bufsize, lengthBytesUTF8(ret));
-          var endChar = GROWABLE_HEAP_I8()[buf + len];
+          var endChar = HEAP8[buf + len];
           stringToUTF8(ret, buf, bufsize + 1);
-          GROWABLE_HEAP_I8()[buf + len] = endChar;
+          HEAP8[buf + len] = endChar;
           return len
         },
         doAccess: function(path, amode) {
@@ -4783,9 +3560,9 @@ var Love = (function() {
         doReadv: function(stream, iov, iovcnt, offset) {
           var ret = 0;
           for (var i = 0; i < iovcnt; i++) {
-            var ptr = GROWABLE_HEAP_I32()[iov + i * 8 >> 2];
-            var len = GROWABLE_HEAP_I32()[iov + (i * 8 + 4) >> 2];
-            var curr = FS.read(stream, GROWABLE_HEAP_I8(), ptr, len, offset);
+            var ptr = HEAP32[iov + i * 8 >> 2];
+            var len = HEAP32[iov + (i * 8 + 4) >> 2];
+            var curr = FS.read(stream, HEAP8, ptr, len, offset);
             if (curr < 0) return -1;
             ret += curr;
             if (curr < len) break
@@ -4795,9 +3572,9 @@ var Love = (function() {
         doWritev: function(stream, iov, iovcnt, offset) {
           var ret = 0;
           for (var i = 0; i < iovcnt; i++) {
-            var ptr = GROWABLE_HEAP_I32()[iov + i * 8 >> 2];
-            var len = GROWABLE_HEAP_I32()[iov + (i * 8 + 4) >> 2];
-            var curr = FS.write(stream, GROWABLE_HEAP_I8(), ptr, len, offset);
+            var ptr = HEAP32[iov + i * 8 >> 2];
+            var len = HEAP32[iov + (i * 8 + 4) >> 2];
+            var curr = FS.write(stream, HEAP8, ptr, len, offset);
             if (curr < 0) return -1;
             ret += curr
           }
@@ -4806,7 +3583,7 @@ var Love = (function() {
         varargs: undefined,
         get: function() {
           SYSCALLS.varargs += 4;
-          var ret = GROWABLE_HEAP_I32()[SYSCALLS.varargs - 4 >> 2];
+          var ret = HEAP32[SYSCALLS.varargs - 4 >> 2];
           return ret
         },
         getStr: function(ptr) {
@@ -4824,23 +3601,22 @@ var Love = (function() {
       };
 
       function ___sys__newselect(nfds, readfds, writefds, exceptfds, timeout) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(2, 1, nfds, readfds, writefds, exceptfds, timeout);
         try {
           var total = 0;
-          var srcReadLow = readfds ? GROWABLE_HEAP_I32()[readfds >> 2] : 0,
-            srcReadHigh = readfds ? GROWABLE_HEAP_I32()[readfds + 4 >> 2] : 0;
-          var srcWriteLow = writefds ? GROWABLE_HEAP_I32()[writefds >> 2] : 0,
-            srcWriteHigh = writefds ? GROWABLE_HEAP_I32()[writefds + 4 >> 2] : 0;
-          var srcExceptLow = exceptfds ? GROWABLE_HEAP_I32()[exceptfds >> 2] : 0,
-            srcExceptHigh = exceptfds ? GROWABLE_HEAP_I32()[exceptfds + 4 >> 2] : 0;
+          var srcReadLow = readfds ? HEAP32[readfds >> 2] : 0,
+            srcReadHigh = readfds ? HEAP32[readfds + 4 >> 2] : 0;
+          var srcWriteLow = writefds ? HEAP32[writefds >> 2] : 0,
+            srcWriteHigh = writefds ? HEAP32[writefds + 4 >> 2] : 0;
+          var srcExceptLow = exceptfds ? HEAP32[exceptfds >> 2] : 0,
+            srcExceptHigh = exceptfds ? HEAP32[exceptfds + 4 >> 2] : 0;
           var dstReadLow = 0,
             dstReadHigh = 0;
           var dstWriteLow = 0,
             dstWriteHigh = 0;
           var dstExceptLow = 0,
             dstExceptHigh = 0;
-          var allLow = (readfds ? GROWABLE_HEAP_I32()[readfds >> 2] : 0) | (writefds ? GROWABLE_HEAP_I32()[writefds >> 2] : 0) | (exceptfds ? GROWABLE_HEAP_I32()[exceptfds >> 2] : 0);
-          var allHigh = (readfds ? GROWABLE_HEAP_I32()[readfds + 4 >> 2] : 0) | (writefds ? GROWABLE_HEAP_I32()[writefds + 4 >> 2] : 0) | (exceptfds ? GROWABLE_HEAP_I32()[exceptfds + 4 >> 2] : 0);
+          var allLow = (readfds ? HEAP32[readfds >> 2] : 0) | (writefds ? HEAP32[writefds >> 2] : 0) | (exceptfds ? HEAP32[exceptfds >> 2] : 0);
+          var allHigh = (readfds ? HEAP32[readfds + 4 >> 2] : 0) | (writefds ? HEAP32[writefds + 4 >> 2] : 0) | (exceptfds ? HEAP32[exceptfds + 4 >> 2] : 0);
           var check = function(fd, low, high, val) {
             return fd < 32 ? low & val : high & val
           };
@@ -4869,61 +3645,61 @@ var Love = (function() {
             }
           }
           if (readfds) {
-            GROWABLE_HEAP_I32()[readfds >> 2] = dstReadLow;
-            GROWABLE_HEAP_I32()[readfds + 4 >> 2] = dstReadHigh
+            HEAP32[readfds >> 2] = dstReadLow;
+            HEAP32[readfds + 4 >> 2] = dstReadHigh
           }
           if (writefds) {
-            GROWABLE_HEAP_I32()[writefds >> 2] = dstWriteLow;
-            GROWABLE_HEAP_I32()[writefds + 4 >> 2] = dstWriteHigh
+            HEAP32[writefds >> 2] = dstWriteLow;
+            HEAP32[writefds + 4 >> 2] = dstWriteHigh
           }
           if (exceptfds) {
-            GROWABLE_HEAP_I32()[exceptfds >> 2] = dstExceptLow;
-            GROWABLE_HEAP_I32()[exceptfds + 4 >> 2] = dstExceptHigh
+            HEAP32[exceptfds >> 2] = dstExceptLow;
+            HEAP32[exceptfds + 4 >> 2] = dstExceptHigh
           }
           return total
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
 
       function ___sys_access(path, amode) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(3, 1, path, amode);
         try {
           path = SYSCALLS.getStr(path);
           return SYSCALLS.doAccess(path, amode)
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
 
       function ___sys_dup2(oldfd, suggestFD) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(4, 1, oldfd, suggestFD);
         try {
           var old = SYSCALLS.getStreamFromFD(oldfd);
           if (old.fd === suggestFD) return suggestFD;
           return SYSCALLS.doDup(old.path, old.flags, suggestFD)
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
 
       function ___sys_dup3(fd, suggestFD, flags) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(5, 1, fd, suggestFD, flags);
         try {
           var old = SYSCALLS.getStreamFromFD(fd);
           if (old.fd === suggestFD) return -28;
           return SYSCALLS.doDup(old.path, old.flags, suggestFD)
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
 
       function ___sys_fcntl64(fd, cmd, varargs) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(6, 1, fd, cmd, varargs);
         SYSCALLS.varargs = varargs;
         try {
           var stream = SYSCALLS.getStreamFromFD(fd);
@@ -4950,7 +3726,7 @@ var Love = (function() {
             case 12: {
               var arg = SYSCALLS.get();
               var offset = 0;
-              GROWABLE_HEAP_I16()[arg + offset >> 1] = 2;
+              HEAP16[arg + offset >> 1] = 2;
               return 0
             }
             case 13:
@@ -4967,24 +3743,24 @@ var Love = (function() {
             }
           }
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
 
       function ___sys_fstat64(fd, buf) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(7, 1, fd, buf);
         try {
           var stream = SYSCALLS.getStreamFromFD(fd);
           return SYSCALLS.doStat(FS.stat, stream.path, buf)
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
 
       function ___sys_getcwd(buf, size) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(8, 1, buf, size);
         try {
           if (size === 0) return -28;
           var cwd = FS.cwd();
@@ -4993,13 +3769,13 @@ var Love = (function() {
           stringToUTF8(cwd, buf, size);
           return buf
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
 
       function ___sys_getdents64(fd, dirp, count) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(9, 1, fd, dirp, count);
         try {
           var stream = SYSCALLS.getStreamFromFD(fd);
           if (!stream.getdents) {
@@ -5021,10 +3797,10 @@ var Love = (function() {
               id = child.id;
               type = FS.isChrdev(child.mode) ? 2 : FS.isDir(child.mode) ? 4 : FS.isLink(child.mode) ? 10 : 8
             }
-            tempI64 = [id >>> 0, (tempDouble = id, +Math_abs(tempDouble) >= 1 ? tempDouble > 0 ? (Math_min(+Math_floor(tempDouble / 4294967296), 4294967295) | 0) >>> 0 : ~~+Math_ceil((tempDouble - +(~~tempDouble >>> 0)) / 4294967296) >>> 0 : 0)], GROWABLE_HEAP_I32()[dirp + pos >> 2] = tempI64[0], GROWABLE_HEAP_I32()[dirp + pos + 4 >> 2] = tempI64[1];
-            tempI64 = [(idx + 1) * struct_size >>> 0, (tempDouble = (idx + 1) * struct_size, +Math_abs(tempDouble) >= 1 ? tempDouble > 0 ? (Math_min(+Math_floor(tempDouble / 4294967296), 4294967295) | 0) >>> 0 : ~~+Math_ceil((tempDouble - +(~~tempDouble >>> 0)) / 4294967296) >>> 0 : 0)], GROWABLE_HEAP_I32()[dirp + pos + 8 >> 2] = tempI64[0], GROWABLE_HEAP_I32()[dirp + pos + 12 >> 2] = tempI64[1];
-            GROWABLE_HEAP_I16()[dirp + pos + 16 >> 1] = 280;
-            GROWABLE_HEAP_I8()[dirp + pos + 18 >> 0] = type;
+            tempI64 = [id >>> 0, (tempDouble = id, +Math.abs(tempDouble) >= 1 ? tempDouble > 0 ? (Math.min(+Math.floor(tempDouble / 4294967296), 4294967295) | 0) >>> 0 : ~~+Math_ceil((tempDouble - +(~~tempDouble >>> 0)) / 4294967296) >>> 0 : 0)], HEAP32[dirp + pos >> 2] = tempI64[0], HEAP32[dirp + pos + 4 >> 2] = tempI64[1];
+            tempI64 = [(idx + 1) * struct_size >>> 0, (tempDouble = (idx + 1) * struct_size, +Math.abs(tempDouble) >= 1 ? tempDouble > 0 ? (Math.min(+Math.floor(tempDouble / 4294967296), 4294967295) | 0) >>> 0 : ~~+Math_ceil((tempDouble - +(~~tempDouble >>> 0)) / 4294967296) >>> 0 : 0)], HEAP32[dirp + pos + 8 >> 2] = tempI64[0], HEAP32[dirp + pos + 12 >> 2] = tempI64[1];
+            HEAP16[dirp + pos + 16 >> 1] = 280;
+            HEAP8[dirp + pos + 18 >> 0] = type;
             stringToUTF8(name, dirp + pos + 19, 256);
             pos += struct_size;
             idx += 1
@@ -5032,7 +3808,8 @@ var Love = (function() {
           FS.llseek(stream, idx * struct_size, 0);
           return pos
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
@@ -5050,7 +3827,6 @@ var Love = (function() {
       }
 
       function ___sys_ioctl(fd, op, varargs) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(10, 1, fd, op, varargs);
         SYSCALLS.varargs = varargs;
         try {
           var stream = SYSCALLS.getStreamFromFD(fd);
@@ -5072,7 +3848,7 @@ var Love = (function() {
             case 21519: {
               if (!stream.tty) return -59;
               var argp = SYSCALLS.get();
-              GROWABLE_HEAP_I32()[argp >> 2] = 0;
+              HEAP32[argp >> 2] = 0;
               return 0
             }
             case 21520: {
@@ -5092,32 +3868,33 @@ var Love = (function() {
               return 0
             }
             default:
-              abort("bad ioctl syscall " + op)
+              Module.abort("bad ioctl syscall " + op)
           }
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
 
       function ___sys_lstat64(path, buf) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(11, 1, path, buf);
         try {
           path = SYSCALLS.getStr(path);
           return SYSCALLS.doStat(FS.lstat, path, buf)
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
 
       function ___sys_mkdir(path, mode) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(12, 1, path, mode);
         try {
           path = SYSCALLS.getStr(path);
           return SYSCALLS.doMkdir(path, mode)
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
@@ -5143,17 +3920,16 @@ var Love = (function() {
       }
 
       function ___sys_munmap(addr, len) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(13, 1, addr, len);
         try {
           return syscallMunmap(addr, len)
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
 
       function ___sys_open(path, flags, varargs) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(14, 1, path, flags, varargs);
         SYSCALLS.varargs = varargs;
         try {
           var pathname = SYSCALLS.getStr(path);
@@ -5161,19 +3937,19 @@ var Love = (function() {
           var stream = FS.open(pathname, flags, mode);
           return stream.fd
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
 
       function ___sys_poll(fds, nfds, timeout) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(15, 1, fds, nfds, timeout);
         try {
           var nonzero = 0;
           for (var i = 0; i < nfds; i++) {
             var pollfd = fds + 8 * i;
-            var fd = GROWABLE_HEAP_I32()[pollfd >> 2];
-            var events = GROWABLE_HEAP_I16()[pollfd + 4 >> 1];
+            var fd = HEAP32[pollfd >> 2];
+            var events = HEAP16[pollfd + 4 >> 1];
             var mask = 32;
             var stream = FS.getStream(fd);
             if (stream) {
@@ -5184,61 +3960,189 @@ var Love = (function() {
             }
             mask &= events | 8 | 16;
             if (mask) nonzero++;
-            GROWABLE_HEAP_I16()[pollfd + 6 >> 1] = mask
+            HEAP16[pollfd + 6 >> 1] = mask
           }
           return nonzero
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
 
       function ___sys_read(fd, buf, count) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(16, 1, fd, buf, count);
         try {
           var stream = SYSCALLS.getStreamFromFD(fd);
-          return FS.read(stream, GROWABLE_HEAP_I8(), buf, count)
+          return FS.read(stream, HEAP8, buf, count)
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
 
       function ___sys_readlink(path, buf, bufsize) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(17, 1, path, buf, bufsize);
         try {
           path = SYSCALLS.getStr(path);
           return SYSCALLS.doReadlink(path, buf, bufsize)
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
 
       function ___sys_rename(old_path, new_path) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(18, 1, old_path, new_path);
         try {
           old_path = SYSCALLS.getStr(old_path);
           new_path = SYSCALLS.getStr(new_path);
           FS.rename(old_path, new_path);
           return 0
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
 
       function ___sys_rmdir(path) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(19, 1, path);
         try {
           path = SYSCALLS.getStr(path);
           FS.rmdir(path);
           return 0
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
+      
+      var ERRNO_CODES = {
+        EPERM: 63,
+        ENOENT: 44,
+        ESRCH: 71,
+        EINTR: 27,
+        EIO: 29,
+        ENXIO: 60,
+        E2BIG: 1,
+        ENOEXEC: 45,
+        EBADF: 8,
+        ECHILD: 12,
+        EAGAIN: 6,
+        EWOULDBLOCK: 6,
+        ENOMEM: 48,
+        EACCES: 2,
+        EFAULT: 21,
+        ENOTBLK: 105,
+        EBUSY: 10,
+        EEXIST: 20,
+        EXDEV: 75,
+        ENODEV: 43,
+        ENOTDIR: 54,
+        EISDIR: 31,
+        EINVAL: 28,
+        ENFILE: 41,
+        EMFILE: 33,
+        ENOTTY: 59,
+        ETXTBSY: 74,
+        EFBIG: 22,
+        ENOSPC: 51,
+        ESPIPE: 70,
+        EROFS: 69,
+        EMLINK: 34,
+        EPIPE: 64,
+        EDOM: 18,
+        ERANGE: 68,
+        ENOMSG: 49,
+        EIDRM: 24,
+        ECHRNG: 106,
+        EL2NSYNC: 156,
+        EL3HLT: 107,
+        EL3RST: 108,
+        ELNRNG: 109,
+        EUNATCH: 110,
+        ENOCSI: 111,
+        EL2HLT: 112,
+        EDEADLK: 16,
+        ENOLCK: 46,
+        EBADE: 113,
+        EBADR: 114,
+        EXFULL: 115,
+        ENOANO: 104,
+        EBADRQC: 103,
+        EBADSLT: 102,
+        EDEADLOCK: 16,
+        EBFONT: 101,
+        ENOSTR: 100,
+        ENODATA: 116,
+        ETIME: 117,
+        ENOSR: 118,
+        ENONET: 119,
+        ENOPKG: 120,
+        EREMOTE: 121,
+        ENOLINK: 47,
+        EADV: 122,
+        ESRMNT: 123,
+        ECOMM: 124,
+        EPROTO: 65,
+        EMULTIHOP: 36,
+        EDOTDOT: 125,
+        EBADMSG: 9,
+        ENOTUNIQ: 126,
+        EBADFD: 127,
+        EREMCHG: 128,
+        ELIBACC: 129,
+        ELIBBAD: 130,
+        ELIBSCN: 131,
+        ELIBMAX: 132,
+        ELIBEXEC: 133,
+        ENOSYS: 52,
+        ENOTEMPTY: 55,
+        ENAMETOOLONG: 37,
+        ELOOP: 32,
+        EOPNOTSUPP: 138,
+        EPFNOSUPPORT: 139,
+        ECONNRESET: 15,
+        ENOBUFS: 42,
+        EAFNOSUPPORT: 5,
+        EPROTOTYPE: 67,
+        ENOTSOCK: 57,
+        ENOPROTOOPT: 50,
+        ESHUTDOWN: 140,
+        ECONNREFUSED: 14,
+        EADDRINUSE: 3,
+        ECONNABORTED: 13,
+        ENETUNREACH: 40,
+        ENETDOWN: 38,
+        ETIMEDOUT: 73,
+        EHOSTDOWN: 142,
+        EHOSTUNREACH: 23,
+        EINPROGRESS: 26,
+        EALREADY: 7,
+        EDESTADDRREQ: 17,
+        EMSGSIZE: 35,
+        EPROTONOSUPPORT: 66,
+        ESOCKTNOSUPPORT: 137,
+        EADDRNOTAVAIL: 4,
+        ENETRESET: 39,
+        EISCONN: 30,
+        ENOTCONN: 53,
+        ETOOMANYREFS: 141,
+        EUSERS: 136,
+        EDQUOT: 19,
+        ESTALE: 72,
+        ENOTSUP: 138,
+        ENOMEDIUM: 148,
+        EILSEQ: 25,
+        EOVERFLOW: 61,
+        ECANCELED: 11,
+        ENOTRECOVERABLE: 56,
+        EOWNERDEAD: 62,
+        ESTRPIPE: 135
+      };
+
+      // sockets (untested)
+      
       var SOCKFS = {
         mount: function(mount) {
           Module["websocket"] = Module["websocket"] && "object" === typeof Module["websocket"] ? Module["websocket"] : {};
@@ -5368,20 +4272,14 @@ var Love = (function() {
                 var opts = undefined;
                 if (subProtocols !== "null") {
                   subProtocols = subProtocols.replace(/^ +| +$/g, "").split(/ *, */);
-                  opts = ENVIRONMENT_IS_NODE ? {
-                    "protocol": subProtocols.toString()
-                  } : subProtocols
+                  opts = subProtocols
                 }
                 if (runtimeConfig && null === Module["websocket"]["subprotocol"]) {
                   subProtocols = "null";
                   opts = undefined
                 }
                 var WebSocketConstructor;
-                if (ENVIRONMENT_IS_NODE) {
-                  WebSocketConstructor = require("ws")
-                } else {
-                  WebSocketConstructor = WebSocket
-                }
+                WebSocketConstructor = WebSocket
                 ws = new WebSocketConstructor(url, opts);
                 ws.binaryType = "arraybuffer"
               } catch (e) {
@@ -5453,33 +4351,17 @@ var Love = (function() {
               });
               Module["websocket"].emit("message", sock.stream.fd)
             }
-            if (ENVIRONMENT_IS_NODE) {
-              peer.socket.on("open", handleOpen);
-              peer.socket.on("message", function(data, flags) {
-                if (!flags.binary) {
-                  return
-                }
-                handleMessage(new Uint8Array(data).buffer)
-              });
-              peer.socket.on("close", function() {
-                Module["websocket"].emit("close", sock.stream.fd)
-              });
-              peer.socket.on("error", function(error) {
-                sock.error = ERRNO_CODES.ECONNREFUSED;
-                Module["websocket"].emit("error", [sock.stream.fd, sock.error, "ECONNREFUSED: Connection refused"])
-              })
-            } else {
-              peer.socket.onopen = handleOpen;
-              peer.socket.onclose = function() {
-                Module["websocket"].emit("close", sock.stream.fd)
-              };
-              peer.socket.onmessage = function peer_socket_onmessage(event) {
-                handleMessage(event.data)
-              };
-              peer.socket.onerror = function(error) {
-                sock.error = ERRNO_CODES.ECONNREFUSED;
-                Module["websocket"].emit("error", [sock.stream.fd, sock.error, "ECONNREFUSED: Connection refused"])
-              }
+
+            peer.socket.onopen = handleOpen;
+            peer.socket.onclose = function() {
+              Module["websocket"].emit("close", sock.stream.fd)
+            };
+            peer.socket.onmessage = function peer_socket_onmessage(event) {
+              handleMessage(event.data)
+            };
+            peer.socket.onerror = function(error) {
+              sock.error = ERRNO_CODES.ECONNREFUSED;
+              Module["websocket"].emit("error", [sock.stream.fd, sock.error, "ECONNREFUSED: Connection refused"])
             }
           },
           poll: function(sock) {
@@ -5506,7 +4388,7 @@ var Love = (function() {
                 if (sock.recv_queue.length) {
                   bytes = sock.recv_queue[0].data.length
                 }
-                GROWABLE_HEAP_I32()[arg >> 2] = bytes;
+                HEAP32[arg >> 2] = bytes;
                 return 0;
               default:
                 return ERRNO_CODES.EINVAL
@@ -5568,40 +4450,7 @@ var Love = (function() {
             throw new FS.ErrnoError(ERRNO_CODES.EINPROGRESS)
           },
           listen: function(sock, backlog) {
-            if (!ENVIRONMENT_IS_NODE) {
-              throw new FS.ErrnoError(ERRNO_CODES.EOPNOTSUPP)
-            }
-            if (sock.server) {
-              throw new FS.ErrnoError(ERRNO_CODES.EINVAL)
-            }
-            var WebSocketServer = require("ws").Server;
-            var host = sock.saddr;
-            sock.server = new WebSocketServer({
-              host: host,
-              port: sock.sport
-            });
-            Module["websocket"].emit("listen", sock.stream.fd);
-            sock.server.on("connection", function(ws) {
-              if (sock.type === 1) {
-                var newsock = SOCKFS.createSocket(sock.family, sock.type, sock.protocol);
-                var peer = SOCKFS.websocket_sock_ops.createPeer(newsock, ws);
-                newsock.daddr = peer.addr;
-                newsock.dport = peer.port;
-                sock.pending.push(newsock);
-                Module["websocket"].emit("connection", newsock.stream.fd)
-              } else {
-                SOCKFS.websocket_sock_ops.createPeer(sock, ws);
-                Module["websocket"].emit("connection", sock.stream.fd)
-              }
-            });
-            sock.server.on("closed", function() {
-              Module["websocket"].emit("close", sock.stream.fd);
-              sock.server = null
-            });
-            sock.server.on("error", function(error) {
-              sock.error = ERRNO_CODES.EHOSTUNREACH;
-              Module["websocket"].emit("error", [sock.stream.fd, sock.error, "EHOSTUNREACH: Host is unreachable"])
-            })
+            throw new FS.ErrnoError(ERRNO_CODES.EOPNOTSUPP)
           },
           accept: function(listensock) {
             if (!listensock.server) {
@@ -5654,11 +4503,7 @@ var Love = (function() {
               buffer = buffer.buffer
             }
             var data;
-            if (buffer instanceof SharedArrayBuffer) {
-              data = new Uint8Array(new Uint8Array(buffer.slice(offset, offset + length))).buffer
-            } else {
-              data = buffer.slice(offset, offset + length)
-            }
+            data = buffer.slice(offset, offset + length);
             if (sock.type === 2) {
               if (!dest || dest.socket.readyState !== dest.socket.OPEN) {
                 if (!dest || dest.socket.readyState === dest.socket.CLOSING || dest.socket.readyState === dest.socket.CLOSED) {
@@ -5871,8 +4716,8 @@ var Love = (function() {
       }
 
       function __read_sockaddr(sa, salen) {
-        var family = GROWABLE_HEAP_I16()[sa >> 1];
-        var port = _ntohs(GROWABLE_HEAP_U16()[sa + 2 >> 1]);
+        var family = HEAP16[sa >> 1];
+        var port = _ntohs(HEAPU16[sa + 2 >> 1]);
         var addr;
         switch (family) {
           case 2:
@@ -5881,7 +4726,7 @@ var Love = (function() {
                 errno: 28
               }
             }
-            addr = GROWABLE_HEAP_I32()[sa + 4 >> 2];
+            addr = HEAP32[sa + 4 >> 2];
             addr = __inet_ntop4_raw(addr);
             break;
           case 10:
@@ -5890,7 +4735,7 @@ var Love = (function() {
                 errno: 28
               }
             }
-            addr = [GROWABLE_HEAP_I32()[sa + 8 >> 2], GROWABLE_HEAP_I32()[sa + 12 >> 2], GROWABLE_HEAP_I32()[sa + 16 >> 2], GROWABLE_HEAP_I32()[sa + 20 >> 2]];
+            addr = [HEAP32[sa + 8 >> 2], HEAP32[sa + 12 >> 2], HEAP32[sa + 16 >> 2], HEAP32[sa + 20 >> 2]];
             addr = __inet_ntop6_raw(addr);
             break;
           default:
@@ -5909,20 +4754,20 @@ var Love = (function() {
         switch (family) {
           case 2:
             addr = __inet_pton4_raw(addr);
-            GROWABLE_HEAP_I16()[sa >> 1] = family;
-            GROWABLE_HEAP_I32()[sa + 4 >> 2] = addr;
-            GROWABLE_HEAP_I16()[sa + 2 >> 1] = _htons(port);
+            HEAP16[sa >> 1] = family;
+            HEAP32[sa + 4 >> 2] = addr;
+            HEAP16[sa + 2 >> 1] = _htons(port);
             break;
           case 10:
             addr = __inet_pton6_raw(addr);
-            GROWABLE_HEAP_I32()[sa >> 2] = family;
-            GROWABLE_HEAP_I32()[sa + 8 >> 2] = addr[0];
-            GROWABLE_HEAP_I32()[sa + 12 >> 2] = addr[1];
-            GROWABLE_HEAP_I32()[sa + 16 >> 2] = addr[2];
-            GROWABLE_HEAP_I32()[sa + 20 >> 2] = addr[3];
-            GROWABLE_HEAP_I16()[sa + 2 >> 1] = _htons(port);
-            GROWABLE_HEAP_I32()[sa + 4 >> 2] = 0;
-            GROWABLE_HEAP_I32()[sa + 24 >> 2] = 0;
+            HEAP32[sa >> 2] = family;
+            HEAP32[sa + 8 >> 2] = addr[0];
+            HEAP32[sa + 12 >> 2] = addr[1];
+            HEAP32[sa + 16 >> 2] = addr[2];
+            HEAP32[sa + 20 >> 2] = addr[3];
+            HEAP16[sa + 2 >> 1] = _htons(port);
+            HEAP32[sa + 4 >> 2] = 0;
+            HEAP32[sa + 24 >> 2] = 0;
             break;
           default:
             return {
@@ -5933,7 +4778,6 @@ var Love = (function() {
       }
 
       function ___sys_socketcall(call, socketvararg) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(20, 1, call, socketvararg);
         try {
           SYSCALLS.varargs = socketvararg;
           var getSocketFromFD = function() {
@@ -6010,9 +4854,9 @@ var Love = (function() {
                 flags = SYSCALLS.get(),
                 dest = getSocketAddress(true);
               if (!dest) {
-                return FS.write(sock.stream, GROWABLE_HEAP_I8(), message, length)
+                return FS.write(sock.stream, HEAP8, message, length)
               } else {
-                return sock.sock_ops.sendmsg(sock, GROWABLE_HEAP_I8(), message, length, dest.addr, dest.port)
+                return sock.sock_ops.sendmsg(sock, HEAP8, message, length, dest.addr, dest.port)
               }
             }
             case 12: {
@@ -6027,7 +4871,7 @@ var Love = (function() {
               if (addr) {
                 var res = __write_sockaddr(addr, sock.family, DNS.lookup_name(msg.addr), msg.port)
               }
-              GROWABLE_HEAP_U8().set(msg.buffer, buf);
+              HEAPU8.set(msg.buffer, buf);
               return msg.buffer.byteLength
             }
             case 14: {
@@ -6041,8 +4885,8 @@ var Love = (function() {
                 optlen = SYSCALLS.get();
               if (level === 1) {
                 if (optname === 4) {
-                  GROWABLE_HEAP_I32()[optval >> 2] = sock.error;
-                  GROWABLE_HEAP_I32()[optlen >> 2] = 4;
+                  HEAP32[optval >> 2] = sock.error;
+                  HEAP32[optlen >> 2] = 4;
                   sock.error = null;
                   return 0
                 }
@@ -6053,11 +4897,11 @@ var Love = (function() {
               var sock = getSocketFromFD(),
                 message = SYSCALLS.get(),
                 flags = SYSCALLS.get();
-              var iov = GROWABLE_HEAP_I32()[message + 8 >> 2];
-              var num = GROWABLE_HEAP_I32()[message + 12 >> 2];
+              var iov = HEAP32[message + 8 >> 2];
+              var num = HEAP32[message + 12 >> 2];
               var addr, port;
-              var name = GROWABLE_HEAP_I32()[message >> 2];
-              var namelen = GROWABLE_HEAP_I32()[message + 4 >> 2];
+              var name = HEAP32[message >> 2];
+              var namelen = HEAP32[message + 4 >> 2];
               if (name) {
                 var info = __read_sockaddr(name, namelen);
                 if (info.errno) return -info.errno;
@@ -6066,15 +4910,15 @@ var Love = (function() {
               }
               var total = 0;
               for (var i = 0; i < num; i++) {
-                total += GROWABLE_HEAP_I32()[iov + (8 * i + 4) >> 2]
+                total += HEAP32[iov + (8 * i + 4) >> 2]
               }
               var view = new Uint8Array(total);
               var offset = 0;
               for (var i = 0; i < num; i++) {
-                var iovbase = GROWABLE_HEAP_I32()[iov + (8 * i + 0) >> 2];
-                var iovlen = GROWABLE_HEAP_I32()[iov + (8 * i + 4) >> 2];
+                var iovbase = HEAP32[iov + (8 * i + 0) >> 2];
+                var iovlen = HEAP32[iov + (8 * i + 4) >> 2];
                 for (var j = 0; j < iovlen; j++) {
-                  view[offset++] = GROWABLE_HEAP_I8()[iovbase + j >> 0]
+                  view[offset++] = HEAP8[iovbase + j >> 0]
                 }
               }
               return sock.sock_ops.sendmsg(sock, view, 0, total, addr, port)
@@ -6083,29 +4927,29 @@ var Love = (function() {
               var sock = getSocketFromFD(),
                 message = SYSCALLS.get(),
                 flags = SYSCALLS.get();
-              var iov = GROWABLE_HEAP_I32()[message + 8 >> 2];
-              var num = GROWABLE_HEAP_I32()[message + 12 >> 2];
+              var iov = HEAP32[message + 8 >> 2];
+              var num = HEAP32[message + 12 >> 2];
               var total = 0;
               for (var i = 0; i < num; i++) {
-                total += GROWABLE_HEAP_I32()[iov + (8 * i + 4) >> 2]
+                total += HEAP32[iov + (8 * i + 4) >> 2]
               }
               var msg = sock.sock_ops.recvmsg(sock, total);
               if (!msg) return 0;
-              var name = GROWABLE_HEAP_I32()[message >> 2];
+              var name = HEAP32[message >> 2];
               if (name) {
                 var res = __write_sockaddr(name, sock.family, DNS.lookup_name(msg.addr), msg.port)
               }
               var bytesRead = 0;
               var bytesRemaining = msg.buffer.byteLength;
               for (var i = 0; bytesRemaining > 0 && i < num; i++) {
-                var iovbase = GROWABLE_HEAP_I32()[iov + (8 * i + 0) >> 2];
-                var iovlen = GROWABLE_HEAP_I32()[iov + (8 * i + 4) >> 2];
+                var iovbase = HEAP32[iov + (8 * i + 0) >> 2];
+                var iovlen = HEAP32[iov + (8 * i + 4) >> 2];
                 if (!iovlen) {
                   continue
                 }
                 var length = Math.min(iovlen, bytesRemaining);
                 var buf = msg.buffer.subarray(bytesRead, bytesRead + length);
-                GROWABLE_HEAP_U8().set(buf, iovbase + bytesRead);
+                HEAPU8.set(buf, iovbase + bytesRead);
                 bytesRead += length;
                 bytesRemaining -= length
               }
@@ -6116,18 +4960,19 @@ var Love = (function() {
             }
           }
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
 
       function ___sys_stat64(path, buf) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(21, 1, path, buf);
         try {
           path = SYSCALLS.getStr(path);
           return SYSCALLS.doStat(FS.stat, path, buf)
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
@@ -6155,48 +5000,27 @@ var Love = (function() {
           copyString("machine", "x86-JS");
           return 0
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
 
       function ___sys_unlink(path) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(22, 1, path);
         try {
           path = SYSCALLS.getStr(path);
           FS.unlink(path);
           return 0
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return -e.errno
         }
       }
 
-      function __emscripten_notify_thread_queue(targetThreadId, mainThreadId) {
-        if (targetThreadId == mainThreadId) {
-          postMessage({
-            "cmd": "processQueuedMainThreadWork"
-          })
-        } else if (ENVIRONMENT_IS_PTHREAD) {
-          postMessage({
-            "targetThread": targetThreadId,
-            "cmd": "processThreadQueue"
-          })
-        } else {
-          var pthread = PThread.pthreads[targetThreadId];
-          var worker = pthread && pthread.worker;
-          if (!worker) {
-            return
-          }
-          worker.postMessage({
-            "cmd": "processThreadQueue"
-          })
-        }
-        return 1
-      }
-
       function _abort() {
-        abort()
+        // todo
+        Module.abort('aborted by web assembly')
       }
 
       function _emscripten_set_main_loop_timing(mode, value) {
@@ -6206,13 +5030,13 @@ var Love = (function() {
           return 1
         }
         if (mode == 0) {
-          Browser.mainLoop.scheduler = function Browser_mainLoop_scheduler_setTimeout() {
+          Browser.mainLoop.scheduler = function () {
             var timeUntilNextTick = Math.max(0, Browser.mainLoop.tickStartTime + value - _emscripten_get_now()) | 0;
             setTimeout(Browser.mainLoop.runner, timeUntilNextTick)
           };
           Browser.mainLoop.method = "timeout"
         } else if (mode == 1) {
-          Browser.mainLoop.scheduler = function Browser_mainLoop_scheduler_rAF() {
+          Browser.mainLoop.scheduler = function () {
             Browser.requestAnimationFrame(Browser.mainLoop.runner)
           };
           Browser.mainLoop.method = "rAF"
@@ -6229,16 +5053,11 @@ var Love = (function() {
             addEventListener("message", Browser_setImmediate_messageHandler, true);
             setImmediate = function Browser_emulated_setImmediate(func) {
               setImmediates.push(func);
-              if (ENVIRONMENT_IS_WORKER) {
-                if (Module["setImmediates"] === undefined) Module["setImmediates"] = [];
-                Module["setImmediates"].push(func);
-                postMessage({
-                  target: emscriptenMainLoopMessageId
-                })
-              } else postMessage(emscriptenMainLoopMessageId, "*")
+
+              postMessage(emscriptenMainLoopMessageId, "*");
             }
           }
-          Browser.mainLoop.scheduler = function Browser_mainLoop_scheduler_setImmediate() {
+          Browser.mainLoop.scheduler = function() {
             setImmediate(Browser.mainLoop.runner)
           };
           Browser.mainLoop.method = "immediate"
@@ -6247,23 +5066,25 @@ var Love = (function() {
       }
 
       function _emscripten_set_main_loop(func, fps, simulateInfiniteLoop, arg, noSetTiming) {
-        noExitRuntime = true;
+        //Module.noexitruntime = true;
         assert(!Browser.mainLoop.func, "emscripten_set_main_loop: there can only be one main loop function at once: call emscripten_cancel_main_loop to cancel the previous one before setting a new one with different parameters.");
         Browser.mainLoop.func = func;
         Browser.mainLoop.arg = arg;
         var browserIterationFunc;
         if (typeof arg !== "undefined") {
           browserIterationFunc = function() {
-            Module["dynCall_vi"](func, arg)
+            Module.asm.dynCall_vi(func, arg)
           }
         } else {
           browserIterationFunc = function() {
-            Module["dynCall_v"](func)
+            Module.asm.dynCall_v(func)
           }
         }
+        //Browser.mainLoop.step = browserIterationFunc;
         var thisMainLoopId = Browser.mainLoop.currentlyRunningMainloop;
-        Browser.mainLoop.runner = function Browser_mainLoop_runner() {
-          if (ABORT) return;
+        Browser.mainLoop.runner = function() {
+          if (Module.done)
+            return;
           if (Browser.mainLoop.queue.length > 0) {
             var start = Date.now();
             var blocker = Browser.mainLoop.queue.shift();
@@ -6279,7 +5100,7 @@ var Love = (function() {
               }
             }
             console.log('main loop blocker "' + blocker.name + '" took ' + (Date.now() - start) + " ms");
-            Browser.mainLoop.updateStatus();
+            //Browser.mainLoop.updateStatus();
             if (thisMainLoopId < Browser.mainLoop.currentlyRunningMainloop) return;
             setTimeout(Browser.mainLoop.runner, 0);
             return
@@ -6297,6 +5118,9 @@ var Love = (function() {
           if (thisMainLoopId < Browser.mainLoop.currentlyRunningMainloop) return;
           if (typeof SDL === "object" && SDL.audio && SDL.audio.queueNewAudioData) SDL.audio.queueNewAudioData();
           Browser.mainLoop.scheduler()
+          
+          // quick hack - run the deferred calls
+          //JSEvents.runDeferredCalls();
         };
         if (!noSetTiming) {
           if (fps && fps > 0) _emscripten_set_main_loop_timing(0, 1e3 / fps);
@@ -6307,6 +5131,9 @@ var Love = (function() {
           throw "unwind"
         }
       }
+
+
+      // Basic is a messy object with browser-related functions
       var Browser = {
         mainLoop: {
           scheduler: null,
@@ -6323,197 +5150,62 @@ var Love = (function() {
             Browser.mainLoop.currentlyRunningMainloop++
           },
           resume: function() {
-            Browser.mainLoop.currentlyRunningMainloop++;
-            var timingMode = Browser.mainLoop.timingMode;
-            var timingValue = Browser.mainLoop.timingValue;
-            var func = Browser.mainLoop.func;
-            Browser.mainLoop.func = null;
-            _emscripten_set_main_loop(func, 0, false, Browser.mainLoop.arg, true);
+            var loop = Browser.mainLoop;
+            loop.currentlyRunningMainloop++;
+            var timingMode = loop.timingMode;
+            var timingValue = loop.timingValue;
+            var func = loop.func;
+            loop.func = null;
+            _emscripten_set_main_loop(func, 0, false, loop.arg, true);
             _emscripten_set_main_loop_timing(timingMode, timingValue);
-            Browser.mainLoop.scheduler()
-          },
-          updateStatus: function() {
-            if (Module["setStatus"]) {
-              var message = Module["statusMessage"] || "Please wait...";
-              var remaining = Browser.mainLoop.remainingBlockers;
-              var expected = Browser.mainLoop.expectedBlockers;
-              if (remaining) {
-                if (remaining < expected) {
-                  Module["setStatus"](message + " (" + (expected - remaining) + "/" + expected + ")")
-                } else {
-                  Module["setStatus"](message)
-                }
-              } else {
-                Module["setStatus"]("")
-              }
-            }
+            loop.scheduler()
           },
           runIter: function(func) {
-            if (ABORT) return;
-            if (Module["preMainLoop"]) {
-              var preRet = Module["preMainLoop"]();
-              if (preRet === false) {
-                return
-              }
-            }
+            //if (Module.done)
+            //  return;
+            // pre main loop
             try {
               func()
             } catch (e) {
-              if (e instanceof ExitStatus) {
+              if (e instanceof Module.ExitStatus) {
                 return
               } else if (e == "unwind") {
                 return
               } else {
-                if (e && typeof e === "object" && e.stack) err("exception thrown: " + [e, e.stack]);
+                if (e && typeof e === "object" && e.stack)
+                  Module.warn("exception thrown: " + [e, e.stack]);
                 throw e
               }
             }
-            if (Module["postMainLoop"]) Module["postMainLoop"]()
+            // post main loop
           }
         },
-        isFullscreen: false,
+        findTarget: function(target) {
+          var element;
+          if (target == 1)
+            element = document;
+          else if (target == 2)
+            element = window
+          else if (target > 2)
+            element = document.querySelector(UTF8ToString(target));
+          return element;
+        },
+        getNodeName: function(target) {
+          if (!target)
+            return "";
+          if (target == window)
+            return "#window";
+          if (target == screen)
+            return "#screen";
+          return (target.nodeName) ? target.nodeName : ""
+        },
         pointerLock: false,
         moduleContextCreatedCallbacks: [],
         workers: [],
         init: function() {
-          if (!Module["preloadPlugins"]) Module["preloadPlugins"] = [];
-          if (Browser.initted) return;
-          Browser.initted = true;
-          try {
-            new Blob;
-            Browser.hasBlobConstructor = true
-          } catch (e) {
-            Browser.hasBlobConstructor = false;
-            console.log("warning: no blob constructor, cannot create blobs with mimetypes")
-          }
-          Browser.BlobBuilder = typeof MozBlobBuilder != "undefined" ? MozBlobBuilder : typeof WebKitBlobBuilder != "undefined" ? WebKitBlobBuilder : !Browser.hasBlobConstructor ? console.log("warning: no BlobBuilder") : null;
-          Browser.URLObject = typeof window != "undefined" ? window.URL ? window.URL : window.webkitURL : undefined;
-          if (!Module.noImageDecoding && typeof Browser.URLObject === "undefined") {
-            console.log("warning: Browser does not support creating object URLs. Built-in browser image decoding will not be available.");
-            Module.noImageDecoding = true
-          }
-          var imagePlugin = {};
-          imagePlugin["canHandle"] = function imagePlugin_canHandle(name) {
-            return !Module.noImageDecoding && /\.(jpg|jpeg|png|bmp)$/i.test(name)
-          };
-          imagePlugin["handle"] = function imagePlugin_handle(byteArray, name, onload, onerror) {
-            var b = null;
-            if (Browser.hasBlobConstructor) {
-              try {
-                b = new Blob([byteArray], {
-                  type: Browser.getMimetype(name)
-                });
-                if (b.size !== byteArray.length) {
-                  b = new Blob([new Uint8Array(byteArray).buffer], {
-                    type: Browser.getMimetype(name)
-                  })
-                }
-              } catch (e) {
-                warnOnce("Blob constructor present but fails: " + e + "; falling back to blob builder")
-              }
-            }
-            if (!b) {
-              var bb = new Browser.BlobBuilder;
-              bb.append(new Uint8Array(byteArray).buffer);
-              b = bb.getBlob()
-            }
-            var url = Browser.URLObject.createObjectURL(b);
-            var img = new Image;
-            img.onload = function img_onload() {
-              assert(img.complete, "Image " + name + " could not be decoded");
-              var canvas = document.createElement("canvas");
-              canvas.width = img.width;
-              canvas.height = img.height;
-              var ctx = canvas.getContext("2d");
-              ctx.drawImage(img, 0, 0);
-              Module["preloadedImages"][name] = canvas;
-              Browser.URLObject.revokeObjectURL(url);
-              if (onload) onload(byteArray)
-            };
-            img.onerror = function img_onerror(event) {
-              console.log("Image " + url + " could not be decoded");
-              if (onerror) onerror()
-            };
-            img.src = url
-          };
-          Module["preloadPlugins"].push(imagePlugin);
-          var audioPlugin = {};
-          audioPlugin["canHandle"] = function audioPlugin_canHandle(name) {
-            return !Module.noAudioDecoding && name.substr(-4) in {
-              ".ogg": 1,
-              ".wav": 1,
-              ".mp3": 1
-            }
-          };
-          audioPlugin["handle"] = function audioPlugin_handle(byteArray, name, onload, onerror) {
-            var done = false;
-
-            function finish(audio) {
-              if (done) return;
-              done = true;
-              Module["preloadedAudios"][name] = audio;
-              if (onload) onload(byteArray)
-            }
-
-            function fail() {
-              if (done) return;
-              done = true;
-              Module["preloadedAudios"][name] = new Audio;
-              if (onerror) onerror()
-            }
-            if (Browser.hasBlobConstructor) {
-              try {
-                var b = new Blob([byteArray], {
-                  type: Browser.getMimetype(name)
-                })
-              } catch (e) {
-                return fail()
-              }
-              var url = Browser.URLObject.createObjectURL(b);
-              var audio = new Audio;
-              audio.addEventListener("canplaythrough", function() {
-                finish(audio)
-              }, false);
-              audio.onerror = function audio_onerror(event) {
-                if (done) return;
-                console.log("warning: browser could not fully decode audio " + name + ", trying slower base64 approach");
-
-                function encode64(data) {
-                  var BASE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-                  var PAD = "=";
-                  var ret = "";
-                  var leftchar = 0;
-                  var leftbits = 0;
-                  for (var i = 0; i < data.length; i++) {
-                    leftchar = leftchar << 8 | data[i];
-                    leftbits += 8;
-                    while (leftbits >= 6) {
-                      var curr = leftchar >> leftbits - 6 & 63;
-                      leftbits -= 6;
-                      ret += BASE[curr]
-                    }
-                  }
-                  if (leftbits == 2) {
-                    ret += BASE[(leftchar & 3) << 4];
-                    ret += PAD + PAD
-                  } else if (leftbits == 4) {
-                    ret += BASE[(leftchar & 15) << 2];
-                    ret += PAD
-                  }
-                  return ret
-                }
-                audio.src = "data:audio/x-" + name.substr(-3) + ";base64," + encode64(byteArray);
-                finish(audio)
-              };
-              audio.src = url;
-              Browser.safeSetTimeout(function() {
-                finish(audio)
-              }, 1e4)
-            } else {
-              return fail()
-            }
-          };
-          Module["preloadPlugins"].push(audioPlugin);
+          if (Browser.initalized)
+            return;
+          Browser.initalized = true;
 
           function pointerLockChange() {
             Browser.pointerLock = document["pointerLockElement"] === Module["canvas"] || document["mozPointerLockElement"] === Module["canvas"] || document["webkitPointerLockElement"] === Module["canvas"] || document["msPointerLockElement"] === Module["canvas"]
@@ -6537,8 +5229,10 @@ var Love = (function() {
             }
           }
         },
+        
         createContext: function(canvas, useWebGL, setInModule, webGLContextAttributes) {
-          if (useWebGL && Module.ctx && canvas == Module.canvas) return Module.ctx;
+          if (useWebGL && Module.ctx && canvas == Module.canvas)
+            return Module.ctx;
           var ctx;
           var contextHandle;
           if (useWebGL) {
@@ -6572,68 +5266,281 @@ var Love = (function() {
             });
             Browser.init()
           }
-          return ctx
+          return ctx;
         },
+        
         destroyContext: function(canvas, useWebGL, setInModule) {},
-        fullscreenHandlersInstalled: false,
-        lockPointer: undefined,
-        resizeCanvas: undefined,
-        requestFullscreen: function(lockPointer, resizeCanvas) {
-          Browser.lockPointer = lockPointer;
-          Browser.resizeCanvas = resizeCanvas;
-          if (typeof Browser.lockPointer === "undefined") Browser.lockPointer = true;
-          if (typeof Browser.resizeCanvas === "undefined") Browser.resizeCanvas = false;
-          var canvas = Module["canvas"];
+        
+        requestFullscreen: function(target) {
+          // already in full-screen?
+          if (Browser.getFullscreenElement()) {
+            return;
+          }
 
-          function fullscreenChange() {
-            Browser.isFullscreen = false;
-            var canvasContainer = canvas.parentNode;
-            if ((document["fullscreenElement"] || document["mozFullScreenElement"] || document["msFullscreenElement"] || document["webkitFullscreenElement"] || document["webkitCurrentFullScreenElement"]) === canvasContainer) {
-              canvas.exitFullscreen = Browser.exitFullscreen;
-              if (Browser.lockPointer) canvas.requestPointerLock();
-              Browser.isFullscreen = true;
-              if (Browser.resizeCanvas) {
-                Browser.setFullscreenCanvasSize()
-              } else {
-                Browser.updateCanvasDimensions(canvas)
-              }
-            } else {
-              canvasContainer.parentNode.insertBefore(canvas, canvasContainer);
-              canvasContainer.parentNode.removeChild(canvasContainer);
-              if (Browser.resizeCanvas) {
-                Browser.setWindowedCanvasSize()
-              } else {
-                Browser.updateCanvasDimensions(canvas)
-              }
-            }
-            if (Module["onFullScreen"]) Module["onFullScreen"](Browser.isFullscreen);
-            if (Module["onFullscreen"]) Module["onFullscreen"](Browser.isFullscreen)
-          }
-          if (!Browser.fullscreenHandlersInstalled) {
-            Browser.fullscreenHandlersInstalled = true;
-            document.addEventListener("fullscreenchange", fullscreenChange, false);
-            document.addEventListener("mozfullscreenchange", fullscreenChange, false);
-            document.addEventListener("webkitfullscreenchange", fullscreenChange, false);
-            document.addEventListener("MSFullscreenChange", fullscreenChange, false)
-          }
-          var canvasContainer = document.createElement("div");
-          canvas.parentNode.insertBefore(canvasContainer, canvas);
-          canvasContainer.appendChild(canvas);
-          canvasContainer.requestFullscreen = canvasContainer["requestFullscreen"] || canvasContainer["mozRequestFullScreen"] || canvasContainer["msRequestFullscreen"] || (canvasContainer["webkitRequestFullscreen"] ? function() {
-            canvasContainer["webkitRequestFullscreen"](Element["ALLOW_KEYBOARD_INPUT"])
-          } : null) || (canvasContainer["webkitRequestFullScreen"] ? function() {
-            canvasContainer["webkitRequestFullScreen"](Element["ALLOW_KEYBOARD_INPUT"])
-          } : null);
-          canvasContainer.requestFullscreen()
+          if (!target)
+            target = canvas;
+          if (target.requestFullscreen)
+            return target.requestFullscreen({ navigationUI: 'hide' });
+          else if (target.webkitRequestFullscreen)
+            return target.webkitRequestFullscreen(Element.ALLOW_KEYBOARD_INPUT);
+          else if (target.mozRequestFullscreen)
+            return target.mozRequestFullscreen();
+          else if (target.msRequestFullscreen)
+            return target.msRequestFullscreen();
         },
+        
         exitFullscreen: function() {
-          if (!Browser.isFullscreen) {
-            return false
-          }
-          var CFS = document["exitFullscreen"] || document["cancelFullScreen"] || document["mozCancelFullScreen"] || document["msExitFullscreen"] || document["webkitCancelFullScreen"] || function() {};
-          CFS.apply(document, []);
-          return true
+          // already in windowed mode?
+          if (!Browser.getFullscreenElement())
+            return;
+
+          if (document.exitFullscreen)
+            return document.exitFullscreen();
+          else if (document.webkitExitFullscreen)
+            return document.webkitExitFullscreen();
+          else if (document.msExitFullscreen)
+            return document.msExitFullscreen();
+          else if (document.mozCancelFullScreen)
+            return document.mozCancelFullScreen();
         },
+        
+        getFullscreenElement: function() {
+          return document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement;
+        },
+        
+        isFullscreenEnabled: function() {
+          return document.fullscreenEnabled ||
+            document.webkitFullscreenEnabled ||
+            document.mozFullScreenEnabled ||
+            document.msFullscreenEnabled;
+        },
+
+        setLetterbox: function (element, topBottom, leftRight) {
+          element.style.paddingLeft = element.style.paddingRight = leftRight + "px";
+          element.style.paddingTop = element.style.paddingBottom = topBottom + "px"
+        },
+
+        getBoundingClientRect: function(e) {
+          e = Browser.findTarget(e) || e;
+          if (!e || !e.getBoundingClientRect)
+            return { "left": 0, "top": 0 };
+          return e.getBoundingClientRect();
+        },
+        
+        getCanvasSize: function(target) {
+          // this if statement is questionable
+          if (!target.controlTransferredOffscreen) {
+            return [ target.width, target.height ];
+          } else {
+            var stackTop = stackSave();
+            var w = stackAlloc(8);
+            var h = w + 4;
+            var targetInt = stackAlloc(target.id.length + 1);
+            stringToUTF8(target.id, targetInt, target.id.length + 1);
+            var ret = _emscripten_get_canvas_element_size(targetInt, w, h);
+            var size = [HEAP32[w >> 2], HEAP32[h >> 2]];
+            stackRestore(stackTop);
+            return size
+          }
+        },
+        
+        setCanvasSize: function(target, width, height) {
+          // adjust canvas dimensions
+          if (!target.controlTransferredOffscreen) {
+            target.width = width;
+            target.height = height
+          } else {
+            var stackTop = stackSave();
+            var targetInt = stackAlloc(target.id.length + 1);
+            stringToUTF8(target.id, targetInt, target.id.length + 1);
+            _emscripten_set_canvas_element_size(targetInt, width, height);
+            stackRestore(stackTop)
+          }
+          // update OpenGL viewport
+          if (target.GLctxObject)
+            target.GLctxObject.GLctx.viewport(0, 0, width, height);
+        },
+
+        default_strategy: {
+          filteringMode: 0,
+          softFullscreen: true,
+          canvasResolutionScaleMode: 1,
+          scaleMode: 0,
+        },
+/*
+        
+        updateCanvas: function(target) {
+          var size = Browser.getCanvasSize(target);
+          var strategy = Browser.fullscreen_strategy || Browser.default_strategy;
+          if (target == Browser.getFullscreenElement()) {
+            // we are going in full-screen mode
+
+            if (strategy.canvasResolutionScaleMode != 0 || strategy.scaleMode != 0) {
+              // store window dimensions, if we haven't already
+              if (!Browser.windowed_mode) {
+                var style = target.style;
+                Browser.windowed_mode = {
+                  size: size,
+                  style: {
+                    'width': style.width,
+                    'height': style.height,
+                    'paddingLeft': style.paddingLeft,
+                    'paddingRight': style.paddingRight,
+                    'paddingTop': style.paddingTop,
+                    'paddingBottom': style.paddingBottom,
+                    'imageRendering': style.imageRendering
+                  },
+                  strategy: strategy,
+                };
+              }
+              
+              if (strategy.filteringMode == 1) {
+                var fallbacks = [
+                  "pixelated",
+                  "-moz-crisp-edges", "-o-crisp-edges", "crisp-edges",
+                  "-webkit-optimize-contrast", "optimize-contrast",
+                  //"optimizeSpeed"
+                ];
+                for (var i = 0; i < fallbacks.length; i++) {
+                  var value = fallbacks[i];
+                  target.style.imageRendering = value;
+                  if (target.style.imageRendering === value)
+                    break;
+                }
+              }
+              // factor-in the DPI
+              var width = (strategy.softFullscreen) ? innerWidth : screen.width;
+              var height = (strategy.softFullscreen) ? innerHeight : screen.height;
+              if (strategy.canvasResolutionScaleMode != 0) {
+                var dpi = strategy.canvasResolutionScaleMode == 2 ? devicePixelRatio : 1;
+                width = width * dpi | 0;
+                height = height * dpi | 0;
+              }
+
+              Browser.setCanvasSize(target, width, height);
+            }
+
+          } else {
+            // we are in windowed mode
+            Browser.fullscreen_strategy = null;
+            var mode = Browser.windowed_mode;
+            if (mode) {
+              Browser.windowed_mode = null;
+              // revert styling
+              for (let k in mode.style)
+                target.style[k] = mode.style[k];
+              var width = mode.size[0];
+              var height = mode.size[1];
+              
+              // trigger the "resize" callback?
+              //var strategy = mode.strategy;
+              if (strategy && strategy.canvasResizedCallback)
+                Module.asm.dynCall_iiii(strategy.canvasResizedCallback, 37, 0, strategy.canvasResizedCallbackUserData);
+              
+              Browser.setCanvasSize(target, width, height);
+            }
+          }
+        },
+*/
+
+        resizeForWindowed: function(target) {
+          var mode = Browser.windowed_mode;
+          if (!mode)
+            return;
+          Browser.windowed_mode = null;
+
+          // revert styling
+          for (let k in mode.style)
+            target.style[k] = mode.style[k];
+        
+          var width = mode.size[0];
+          var height = mode.size[1];
+
+          Browser.setCanvasSize(target, width, height);
+
+          // trigger the "resize" callback?
+          var strategy = mode.fullscreen_strategy;
+          if (strategy && strategy.canvasResizedCallback)
+            Module.asm.dynCall_iiii(strategy.canvasResizedCallback, 37, 0, strategy.canvasResizedCallbackUserData);
+        },
+        
+        resizeForFullscreen: function (target, strategy) {
+          var size = Browser.getCanvasSize(target);
+          // remember the size and style before the resize
+          if (!Browser.mode) {
+            var style = target.style;
+            Browser.mode = {
+              size: size,
+              style: {
+                'width': style.width,
+                'height': style.height,
+                'paddingLeft': style.paddingLeft,
+                'paddingRight': style.paddingRight,
+                'paddingTop': style.paddingTop,
+                'paddingBottom': style.paddingBottom,
+                'imageRendering': style.imageRendering
+              },
+              fullscreen_strategy: strategy,
+            };
+          }
+
+          //var width = strategy.softFullscreen ? innerWidth : screen.width;
+          //var height = strategy.softFullscreen ? innerHeight : screen.height;
+/*
+          // this bit seems to be problematic
+          var cssWidth = strategy.softFullscreen ? innerWidth : screen.width;
+          var cssHeight = strategy.softFullscreen ? innerHeight : screen.height;
+          var rect = Browser.getBoundingClientRect(target);
+          if (strategy.scaleMode == 3) {
+            Browser.setLetterbox(target, (cssHeight - rect.height) / 2, (cssWidth - rect.width) / 2);
+            cssWidth = rect.width;
+            cssHeight = rect.height
+          } else if (strategy.scaleMode == 2) {
+            if (cssWidth * size[1] < cssHeight * size[0]) {
+              var desiredCssHeight = size[1] * cssWidth / size[0];
+              Browser.setLetterbox(target, (cssHeight - desiredCssHeight) / 2, 0);
+              cssHeight = desiredCssHeight
+            } else {
+              var desiredCssWidth = size[0] * cssHeight / size[1];
+              Browser.setLetterbox(target, 0, (cssWidth - desiredCssWidth) / 2);
+              cssWidth = desiredCssWidth
+            }
+          }
+          //if (!target.style.backgroundColor) target.style.backgroundColor = "black";
+          //if (!document.body.style.backgroundColor) document.body.style.backgroundColor = "black";
+          target.style.width = cssWidth + "px";
+          target.style.height = cssHeight + "px";
+*/
+
+          if (strategy.filteringMode == 1) {
+            var fallbacks = [
+              "pixelated",
+              "-moz-crisp-edges", "-o-crisp-edges", "crisp-edges",
+              "-webkit-optimize-contrast", "optimize-contrast",
+              //"optimizeSpeed"
+            ];
+            for (var i = 0; i < fallbacks.length; i++) {
+              var value = fallbacks[i];
+              target.style.imageRendering = value;
+              if (target.style.imageRendering === value)
+                break;
+            }
+          }
+          
+          // factor-in the DPI
+          var width = strategy.softFullscreen ? innerWidth : screen.width;
+          var height = strategy.softFullscreen ? innerHeight : screen.height;
+          if (strategy.canvasResolutionScaleMode != 0) {
+            var dpi = strategy.canvasResolutionScaleMode == 2 ? devicePixelRatio : 1;
+            width = width * dpi | 0;
+            height = height * dpi | 0;
+          }
+          Browser.setCanvasSize(target, width, height);
+        },
+        
         nextRAF: 0,
         fakeRequestAnimationFrame: function(func) {
           var now = Date.now();
@@ -6647,6 +5554,7 @@ var Love = (function() {
           var delay = Math.max(Browser.nextRAF - now, 0);
           setTimeout(func, delay)
         },
+        
         requestAnimationFrame: function(func) {
           if (typeof requestAnimationFrame === "function") {
             requestAnimationFrame(func);
@@ -6655,16 +5563,22 @@ var Love = (function() {
           var RAF = Browser.fakeRequestAnimationFrame;
           RAF(func)
         },
+        
+        /*
         safeCallback: function(func) {
           return function() {
-            if (!ABORT) return func.apply(null, arguments)
+            if (!Module.done)
+              return func.apply(null, arguments)
           }
         },
+        */
+        
         allowAsyncCallbacks: true,
         queuedAsyncCallbacks: [],
         pauseAsyncCallbacks: function() {
           Browser.allowAsyncCallbacks = false
         },
+        
         resumeAsyncCallbacks: function() {
           Browser.allowAsyncCallbacks = true;
           if (Browser.queuedAsyncCallbacks.length > 0) {
@@ -6675,9 +5589,11 @@ var Love = (function() {
             })
           }
         },
+        
         safeRequestAnimationFrame: function(func) {
           return Browser.requestAnimationFrame(function() {
-            if (ABORT) return;
+            if (Module.done)
+              return;
             if (Browser.allowAsyncCallbacks) {
               func()
             } else {
@@ -6685,10 +5601,12 @@ var Love = (function() {
             }
           })
         },
+        
         safeSetTimeout: function(func, timeout) {
-          noExitRuntime = true;
+          //Module.noexitruntime = true;
           return setTimeout(function() {
-            if (ABORT) return;
+            if (Module.done)
+              return;
             if (Browser.allowAsyncCallbacks) {
               func()
             } else {
@@ -6696,227 +5614,20 @@ var Love = (function() {
             }
           }, timeout)
         },
+        
         safeSetInterval: function(func, timeout) {
-          noExitRuntime = true;
+          //Module.noexitruntime = true;
           return setInterval(function() {
-            if (ABORT) return;
+            if (Module.done)
+              return;
             if (Browser.allowAsyncCallbacks) {
               func()
             }
           }, timeout)
         },
-        getMimetype: function(name) {
-          return {
-            "jpg": "image/jpeg",
-            "jpeg": "image/jpeg",
-            "png": "image/png",
-            "bmp": "image/bmp",
-            "ogg": "audio/ogg",
-            "wav": "audio/wav",
-            "mp3": "audio/mpeg"
-          } [name.substr(name.lastIndexOf(".") + 1)]
-        },
-        getUserMedia: function(func) {
-          if (!window.getUserMedia) {
-            window.getUserMedia = navigator["getUserMedia"] || navigator["mozGetUserMedia"]
-          }
-          window.getUserMedia(func)
-        },
-        getMovementX: function(event) {
-          return event["movementX"] || event["mozMovementX"] || event["webkitMovementX"] || 0
-        },
-        getMovementY: function(event) {
-          return event["movementY"] || event["mozMovementY"] || event["webkitMovementY"] || 0
-        },
-        getMouseWheelDelta: function(event) {
-          var delta = 0;
-          switch (event.type) {
-            case "DOMMouseScroll":
-              delta = event.detail / 3;
-              break;
-            case "mousewheel":
-              delta = event.wheelDelta / 120;
-              break;
-            case "wheel":
-              delta = event.deltaY;
-              switch (event.deltaMode) {
-                case 0:
-                  delta /= 100;
-                  break;
-                case 1:
-                  delta /= 3;
-                  break;
-                case 2:
-                  delta *= 80;
-                  break;
-                default:
-                  throw "unrecognized mouse wheel delta mode: " + event.deltaMode
-              }
-              break;
-            default:
-              throw "unrecognized mouse wheel event: " + event.type
-          }
-          return delta
-        },
-        mouseX: 0,
-        mouseY: 0,
-        mouseMovementX: 0,
-        mouseMovementY: 0,
-        touches: {},
-        lastTouches: {},
-        calculateMouseEvent: function(event) {
-          if (Browser.pointerLock) {
-            if (event.type != "mousemove" && "mozMovementX" in event) {
-              Browser.mouseMovementX = Browser.mouseMovementY = 0
-            } else {
-              Browser.mouseMovementX = Browser.getMovementX(event);
-              Browser.mouseMovementY = Browser.getMovementY(event)
-            }
-            if (typeof SDL != "undefined") {
-              Browser.mouseX = SDL.mouseX + Browser.mouseMovementX;
-              Browser.mouseY = SDL.mouseY + Browser.mouseMovementY
-            } else {
-              Browser.mouseX += Browser.mouseMovementX;
-              Browser.mouseY += Browser.mouseMovementY
-            }
-          } else {
-            var rect = Module["canvas"].getBoundingClientRect();
-            var cw = Module["canvas"].width;
-            var ch = Module["canvas"].height;
-            var scrollX = typeof window.scrollX !== "undefined" ? window.scrollX : window.pageXOffset;
-            var scrollY = typeof window.scrollY !== "undefined" ? window.scrollY : window.pageYOffset;
-            if (event.type === "touchstart" || event.type === "touchend" || event.type === "touchmove") {
-              var touch = event.touch;
-              if (touch === undefined) {
-                return
-              }
-              var adjustedX = touch.pageX - (scrollX + rect.left);
-              var adjustedY = touch.pageY - (scrollY + rect.top);
-              adjustedX = adjustedX * (cw / rect.width);
-              adjustedY = adjustedY * (ch / rect.height);
-              var coords = {
-                x: adjustedX,
-                y: adjustedY
-              };
-              if (event.type === "touchstart") {
-                Browser.lastTouches[touch.identifier] = coords;
-                Browser.touches[touch.identifier] = coords
-              } else if (event.type === "touchend" || event.type === "touchmove") {
-                var last = Browser.touches[touch.identifier];
-                if (!last) last = coords;
-                Browser.lastTouches[touch.identifier] = last;
-                Browser.touches[touch.identifier] = coords
-              }
-              return
-            }
-            var x = event.pageX - (scrollX + rect.left);
-            var y = event.pageY - (scrollY + rect.top);
-            x = x * (cw / rect.width);
-            y = y * (ch / rect.height);
-            Browser.mouseMovementX = x - Browser.mouseX;
-            Browser.mouseMovementY = y - Browser.mouseY;
-            Browser.mouseX = x;
-            Browser.mouseY = y
-          }
-        },
-        asyncLoad: function(url, onload, onerror, noRunDep) {
-          var dep = !noRunDep ? getUniqueRunDependency("al " + url) : "";
-          readAsync(url, function(arrayBuffer) {
-            assert(arrayBuffer, 'Loading data file "' + url + '" failed (no arrayBuffer).');
-            onload(new Uint8Array(arrayBuffer));
-            if (dep) removeRunDependency(dep)
-          }, function(event) {
-            if (onerror) {
-              onerror()
-            } else {
-              throw 'Loading data file "' + url + '" failed.'
-            }
-          });
-          if (dep) addRunDependency(dep)
-        },
-        resizeListeners: [],
-        updateResizeListeners: function() {
-          var canvas = Module["canvas"];
-          Browser.resizeListeners.forEach(function(listener) {
-            listener(canvas.width, canvas.height)
-          })
-        },
-        setCanvasSize: function(width, height, noUpdates) {
-          var canvas = Module["canvas"];
-          Browser.updateCanvasDimensions(canvas, width, height);
-          if (!noUpdates) Browser.updateResizeListeners()
-        },
-        windowedWidth: 0,
-        windowedHeight: 0,
-        setFullscreenCanvasSize: function() {
-          if (typeof SDL != "undefined") {
-            var flags = GROWABLE_HEAP_U32()[SDL.screen >> 2];
-            flags = flags | 8388608;
-            GROWABLE_HEAP_I32()[SDL.screen >> 2] = flags
-          }
-          Browser.updateCanvasDimensions(Module["canvas"]);
-          Browser.updateResizeListeners()
-        },
-        setWindowedCanvasSize: function() {
-          if (typeof SDL != "undefined") {
-            var flags = GROWABLE_HEAP_U32()[SDL.screen >> 2];
-            flags = flags & ~8388608;
-            GROWABLE_HEAP_I32()[SDL.screen >> 2] = flags
-          }
-          Browser.updateCanvasDimensions(Module["canvas"]);
-          Browser.updateResizeListeners()
-        },
-        updateCanvasDimensions: function(canvas, wNative, hNative) {
-          if (wNative && hNative) {
-            canvas.widthNative = wNative;
-            canvas.heightNative = hNative
-          } else {
-            wNative = canvas.widthNative;
-            hNative = canvas.heightNative
-          }
-          var w = wNative;
-          var h = hNative;
-          if (Module["forcedAspectRatio"] && Module["forcedAspectRatio"] > 0) {
-            if (w / h < Module["forcedAspectRatio"]) {
-              w = Math.round(h * Module["forcedAspectRatio"])
-            } else {
-              h = Math.round(w / Module["forcedAspectRatio"])
-            }
-          }
-          if ((document["fullscreenElement"] || document["mozFullScreenElement"] || document["msFullscreenElement"] || document["webkitFullscreenElement"] || document["webkitCurrentFullScreenElement"]) === canvas.parentNode && typeof screen != "undefined") {
-            var factor = Math.min(screen.width / w, screen.height / h);
-            w = Math.round(w * factor);
-            h = Math.round(h * factor)
-          }
-          if (Browser.resizeCanvas) {
-            if (canvas.width != w) canvas.width = w;
-            if (canvas.height != h) canvas.height = h;
-            if (typeof canvas.style != "undefined") {
-              canvas.style.removeProperty("width");
-              canvas.style.removeProperty("height")
-            }
-          } else {
-            if (canvas.width != wNative) canvas.width = wNative;
-            if (canvas.height != hNative) canvas.height = hNative;
-            if (typeof canvas.style != "undefined") {
-              if (w != wNative || h != hNative) {
-                canvas.style.setProperty("width", w + "px", "important");
-                canvas.style.setProperty("height", h + "px", "important")
-              } else {
-                canvas.style.removeProperty("width");
-                canvas.style.removeProperty("height")
-              }
-            }
-          }
-        },
-        wgetRequests: {},
-        nextWgetRequestHandle: 0,
-        getNextWgetRequestHandle: function() {
-          var handle = Browser.nextWgetRequestHandle;
-          Browser.nextWgetRequestHandle++;
-          return handle
-        }
       };
+
+      // Audio
       var AL = {
         QUEUE_INTERVAL: 25,
         QUEUE_LOOKAHEAD: .1,
@@ -8018,10 +6729,9 @@ var Love = (function() {
       };
 
       function _alBufferData(bufferId, format, pData, size, freq) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(23, 1, bufferId, format, pData, size, freq);
-        if (!AL.currentCtx) {
+        if (!AL.currentCtx)
           return
-        }
+
         var buf = AL.buffers[bufferId];
         if (!buf) {
           AL.currentCtx.err = 40963;
@@ -8031,6 +6741,7 @@ var Love = (function() {
           AL.currentCtx.err = 40963;
           return
         }
+
         var audioBuf = null;
         try {
           switch (format) {
@@ -8039,7 +6750,7 @@ var Love = (function() {
                 audioBuf = AL.currentCtx.audioCtx.createBuffer(1, size, freq);
                 var channel0 = audioBuf.getChannelData(0);
                 for (var i = 0; i < size; ++i) {
-                  channel0[i] = GROWABLE_HEAP_U8()[pData++] * .0078125 - 1
+                  channel0[i] = HEAPU8[pData++] * .0078125 - 1;
                 }
               }
               buf.bytesPerSample = 1;
@@ -8052,7 +6763,7 @@ var Love = (function() {
                 var channel0 = audioBuf.getChannelData(0);
                 pData >>= 1;
                 for (var i = 0; i < size >> 1; ++i) {
-                  channel0[i] = GROWABLE_HEAP_I16()[pData++] * 30517578125e-15
+                  channel0[i] = HEAP16[pData++] * 30517578125e-15
                 }
               }
               buf.bytesPerSample = 2;
@@ -8065,8 +6776,8 @@ var Love = (function() {
                 var channel0 = audioBuf.getChannelData(0);
                 var channel1 = audioBuf.getChannelData(1);
                 for (var i = 0; i < size >> 1; ++i) {
-                  channel0[i] = GROWABLE_HEAP_U8()[pData++] * .0078125 - 1;
-                  channel1[i] = GROWABLE_HEAP_U8()[pData++] * .0078125 - 1
+                  channel0[i] = HEAPU8[pData++] * .0078125 - 1;
+                  channel1[i] = HEAPU8[pData++] * .0078125 - 1
                 }
               }
               buf.bytesPerSample = 1;
@@ -8080,8 +6791,8 @@ var Love = (function() {
                 var channel1 = audioBuf.getChannelData(1);
                 pData >>= 1;
                 for (var i = 0; i < size >> 2; ++i) {
-                  channel0[i] = GROWABLE_HEAP_I16()[pData++] * 30517578125e-15;
-                  channel1[i] = GROWABLE_HEAP_I16()[pData++] * 30517578125e-15
+                  channel0[i] = HEAP16[pData++] * 30517578125e-15;
+                  channel1[i] = HEAP16[pData++] * 30517578125e-15
                 }
               }
               buf.bytesPerSample = 2;
@@ -8094,7 +6805,7 @@ var Love = (function() {
                 var channel0 = audioBuf.getChannelData(0);
                 pData >>= 2;
                 for (var i = 0; i < size >> 2; ++i) {
-                  channel0[i] = GROWABLE_HEAP_F32()[pData++]
+                  channel0[i] = HEAPF32[pData++]
                 }
               }
               buf.bytesPerSample = 4;
@@ -8108,8 +6819,8 @@ var Love = (function() {
                 var channel1 = audioBuf.getChannelData(1);
                 pData >>= 2;
                 for (var i = 0; i < size >> 3; ++i) {
-                  channel0[i] = GROWABLE_HEAP_F32()[pData++];
-                  channel1[i] = GROWABLE_HEAP_F32()[pData++]
+                  channel0[i] = HEAPF32[pData++];
+                  channel1[i] = HEAPF32[pData++]
                 }
               }
               buf.bytesPerSample = 4;
@@ -8129,12 +6840,11 @@ var Love = (function() {
       }
 
       function _alDeleteBuffers(count, pBufferIds) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(24, 1, count, pBufferIds);
         if (!AL.currentCtx) {
           return
         }
         for (var i = 0; i < count; ++i) {
-          var bufId = GROWABLE_HEAP_I32()[pBufferIds + i * 4 >> 2];
+          var bufId = HEAP32[pBufferIds + i * 4 >> 2];
           if (bufId === 0) {
             continue
           }
@@ -8148,7 +6858,7 @@ var Love = (function() {
           }
         }
         for (var i = 0; i < count; ++i) {
-          var bufId = GROWABLE_HEAP_I32()[pBufferIds + i * 4 >> 2];
+          var bufId = HEAP32[pBufferIds + i * 4 >> 2];
           if (bufId === 0) {
             continue
           }
@@ -8159,7 +6869,6 @@ var Love = (function() {
       }
 
       function _alSourcei(sourceId, param, value) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(25, 1, sourceId, param, value);
         switch (param) {
           case 514:
           case 4097:
@@ -8185,19 +6894,18 @@ var Love = (function() {
       }
 
       function _alDeleteSources(count, pSourceIds) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(26, 1, count, pSourceIds);
         if (!AL.currentCtx) {
           return
         }
         for (var i = 0; i < count; ++i) {
-          var srcId = GROWABLE_HEAP_I32()[pSourceIds + i * 4 >> 2];
+          var srcId = HEAP32[pSourceIds + i * 4 >> 2];
           if (!AL.currentCtx.sources[srcId]) {
             AL.currentCtx.err = 40961;
             return
           }
         }
         for (var i = 0; i < count; ++i) {
-          var srcId = GROWABLE_HEAP_I32()[pSourceIds + i * 4 >> 2];
+          var srcId = HEAP32[pSourceIds + i * 4 >> 2];
           AL.setSourceState(AL.currentCtx.sources[srcId], 4116);
           _alSourcei(srcId, 4105, 0);
           delete AL.currentCtx.sources[srcId];
@@ -8206,17 +6914,14 @@ var Love = (function() {
       }
 
       function _alDistanceModel(model) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(27, 1, model);
         AL.setGlobalParam("alDistanceModel", 53248, model)
       }
 
       function _alDopplerFactor(value) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(28, 1, value);
         AL.setGlobalParam("alDopplerFactor", 49152, value)
       }
 
       function _alGenBuffers(count, pBufferIds) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(29, 1, count, pBufferIds);
         if (!AL.currentCtx) {
           return
         }
@@ -8233,12 +6938,11 @@ var Love = (function() {
           };
           AL.deviceRefCounts[buf.deviceId]++;
           AL.buffers[buf.id] = buf;
-          GROWABLE_HEAP_I32()[pBufferIds + i * 4 >> 2] = buf.id
+          HEAP32[pBufferIds + i * 4 >> 2] = buf.id
         }
       }
 
       function _alGenSources(count, pSourceIds) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(30, 1, count, pSourceIds);
         if (!AL.currentCtx) {
           return
         }
@@ -8279,12 +6983,11 @@ var Love = (function() {
             }
           };
           AL.currentCtx.sources[src.id] = src;
-          GROWABLE_HEAP_I32()[pSourceIds + i * 4 >> 2] = src.id
+          HEAP32[pSourceIds + i * 4 >> 2] = src.id
         }
       }
 
       function _alGetBufferi(bufferId, param, pValue) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(31, 1, bufferId, param, pValue);
         var val = AL.getBufferParam("alGetBufferi", bufferId, param);
         if (val === null) {
           return
@@ -8298,7 +7001,7 @@ var Love = (function() {
           case 8194:
           case 8195:
           case 8196:
-            GROWABLE_HEAP_I32()[pValue >> 2] = val;
+            HEAP32[pValue >> 2] = val;
             break;
           default:
             AL.currentCtx.err = 40962;
@@ -8307,7 +7010,6 @@ var Love = (function() {
       }
 
       function _alGetError() {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(32, 1);
         if (!AL.currentCtx) {
           return 40964
         } else {
@@ -8318,7 +7020,6 @@ var Love = (function() {
       }
 
       function _alGetFloat(param) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(33, 1, param);
         var val = AL.getGlobalParam("alGetFloat", param);
         if (val === null) {
           return 0
@@ -8334,7 +7035,6 @@ var Love = (function() {
       }
 
       function _alGetListenerf(param, pValue) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(34, 1, param, pValue);
         var val = AL.getListenerParam("alGetListenerf", param);
         if (val === null) {
           return
@@ -8345,7 +7045,7 @@ var Love = (function() {
         }
         switch (param) {
           case 4106:
-            GROWABLE_HEAP_F32()[pValue >> 2] = val;
+            HEAPF32[pValue >> 2] = val;
             break;
           default:
             AL.currentCtx.err = 40962;
@@ -8354,7 +7054,6 @@ var Love = (function() {
       }
 
       function _alGetListenerfv(param, pValues) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(35, 1, param, pValues);
         var val = AL.getListenerParam("alGetListenerfv", param);
         if (val === null) {
           return
@@ -8366,17 +7065,17 @@ var Love = (function() {
         switch (param) {
           case 4100:
           case 4102:
-            GROWABLE_HEAP_F32()[pValues >> 2] = val[0];
-            GROWABLE_HEAP_F32()[pValues + 4 >> 2] = val[1];
-            GROWABLE_HEAP_F32()[pValues + 8 >> 2] = val[2];
+            HEAPF32[pValues >> 2] = val[0];
+            HEAPF32[pValues + 4 >> 2] = val[1];
+            HEAPF32[pValues + 8 >> 2] = val[2];
             break;
           case 4111:
-            GROWABLE_HEAP_F32()[pValues >> 2] = val[0];
-            GROWABLE_HEAP_F32()[pValues + 4 >> 2] = val[1];
-            GROWABLE_HEAP_F32()[pValues + 8 >> 2] = val[2];
-            GROWABLE_HEAP_F32()[pValues + 12 >> 2] = val[3];
-            GROWABLE_HEAP_F32()[pValues + 16 >> 2] = val[4];
-            GROWABLE_HEAP_F32()[pValues + 20 >> 2] = val[5];
+            HEAPF32[pValues >> 2] = val[0];
+            HEAPF32[pValues + 4 >> 2] = val[1];
+            HEAPF32[pValues + 8 >> 2] = val[2];
+            HEAPF32[pValues + 12 >> 2] = val[3];
+            HEAPF32[pValues + 16 >> 2] = val[4];
+            HEAPF32[pValues + 20 >> 2] = val[5];
             break;
           default:
             AL.currentCtx.err = 40962;
@@ -8385,7 +7084,6 @@ var Love = (function() {
       }
 
       function _alGetSourcef(sourceId, param, pValue) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(36, 1, sourceId, param, pValue);
         var val = AL.getSourceParam("alGetSourcef", sourceId, param);
         if (val === null) {
           return
@@ -8409,7 +7107,7 @@ var Love = (function() {
           case 4133:
           case 4134:
           case 8203:
-            GROWABLE_HEAP_F32()[pValue >> 2] = val;
+            HEAPF32[pValue >> 2] = val;
             break;
           default:
             AL.currentCtx.err = 40962;
@@ -8418,7 +7116,6 @@ var Love = (function() {
       }
 
       function _alGetSourcefv(sourceId, param, pValues) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(37, 1, sourceId, param, pValues);
         var val = AL.getSourceParam("alGetSourcefv", sourceId, param);
         if (val === null) {
           return
@@ -8442,14 +7139,14 @@ var Love = (function() {
           case 4133:
           case 4134:
           case 8203:
-            GROWABLE_HEAP_F32()[pValues >> 2] = val[0];
+            HEAPF32[pValues >> 2] = val[0];
             break;
           case 4100:
           case 4101:
           case 4102:
-            GROWABLE_HEAP_F32()[pValues >> 2] = val[0];
-            GROWABLE_HEAP_F32()[pValues + 4 >> 2] = val[1];
-            GROWABLE_HEAP_F32()[pValues + 8 >> 2] = val[2];
+            HEAPF32[pValues >> 2] = val[0];
+            HEAPF32[pValues + 4 >> 2] = val[1];
+            HEAPF32[pValues + 8 >> 2] = val[2];
             break;
           default:
             AL.currentCtx.err = 40962;
@@ -8458,7 +7155,6 @@ var Love = (function() {
       }
 
       function _alGetSourcei(sourceId, param, pValue) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(38, 1, sourceId, param, pValue);
         var val = AL.getSourceParam("alGetSourcei", sourceId, param);
         if (val === null) {
           return
@@ -8487,7 +7183,7 @@ var Love = (function() {
           case 8201:
           case 8202:
           case 53248:
-            GROWABLE_HEAP_I32()[pValue >> 2] = val;
+            HEAP32[pValue >> 2] = val;
             break;
           default:
             AL.currentCtx.err = 40962;
@@ -8496,7 +7192,6 @@ var Love = (function() {
       }
 
       function _alListenerf(param, value) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(39, 1, param, value);
         switch (param) {
           case 4106:
             AL.setListenerParam("alListenerf", param, value);
@@ -8508,7 +7203,6 @@ var Love = (function() {
       }
 
       function _alListenerfv(param, pValues) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(40, 1, param, pValues);
         if (!AL.currentCtx) {
           return
         }
@@ -8519,18 +7213,18 @@ var Love = (function() {
         switch (param) {
           case 4100:
           case 4102:
-            AL.paramArray[0] = GROWABLE_HEAP_F32()[pValues >> 2];
-            AL.paramArray[1] = GROWABLE_HEAP_F32()[pValues + 4 >> 2];
-            AL.paramArray[2] = GROWABLE_HEAP_F32()[pValues + 8 >> 2];
+            AL.paramArray[0] = HEAPF32[pValues >> 2];
+            AL.paramArray[1] = HEAPF32[pValues + 4 >> 2];
+            AL.paramArray[2] = HEAPF32[pValues + 8 >> 2];
             AL.setListenerParam("alListenerfv", param, AL.paramArray);
             break;
           case 4111:
-            AL.paramArray[0] = GROWABLE_HEAP_F32()[pValues >> 2];
-            AL.paramArray[1] = GROWABLE_HEAP_F32()[pValues + 4 >> 2];
-            AL.paramArray[2] = GROWABLE_HEAP_F32()[pValues + 8 >> 2];
-            AL.paramArray[3] = GROWABLE_HEAP_F32()[pValues + 12 >> 2];
-            AL.paramArray[4] = GROWABLE_HEAP_F32()[pValues + 16 >> 2];
-            AL.paramArray[5] = GROWABLE_HEAP_F32()[pValues + 20 >> 2];
+            AL.paramArray[0] = HEAPF32[pValues >> 2];
+            AL.paramArray[1] = HEAPF32[pValues + 4 >> 2];
+            AL.paramArray[2] = HEAPF32[pValues + 8 >> 2];
+            AL.paramArray[3] = HEAPF32[pValues + 12 >> 2];
+            AL.paramArray[4] = HEAPF32[pValues + 16 >> 2];
+            AL.paramArray[5] = HEAPF32[pValues + 20 >> 2];
             AL.setListenerParam("alListenerfv", param, AL.paramArray);
             break;
           default:
@@ -8540,7 +7234,6 @@ var Love = (function() {
       }
 
       function _alSourcePause(sourceId) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(41, 1, sourceId);
         if (!AL.currentCtx) {
           return
         }
@@ -8553,7 +7246,6 @@ var Love = (function() {
       }
 
       function _alSourcePausev(count, pSourceIds) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(42, 1, count, pSourceIds);
         if (!AL.currentCtx) {
           return
         }
@@ -8561,18 +7253,17 @@ var Love = (function() {
           AL.currentCtx.err = 40963
         }
         for (var i = 0; i < count; ++i) {
-          if (!AL.currentCtx.sources[GROWABLE_HEAP_I32()[pSourceIds + i * 4 >> 2]]) {
+          if (!AL.currentCtx.sources[HEAP32[pSourceIds + i * 4 >> 2]]) {
             AL.currentCtx.err = 40961;
             return
           }
         }
         for (var i = 0; i < count; ++i) {
-          AL.setSourceState(GROWABLE_HEAP_I32()[pSourceIds + i * 4 >> 2], 4115)
+          AL.setSourceState(HEAP32[pSourceIds + i * 4 >> 2], 4115)
         }
       }
 
       function _alSourcePlay(sourceId) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(43, 1, sourceId);
         if (!AL.currentCtx) {
           return
         }
@@ -8585,7 +7276,6 @@ var Love = (function() {
       }
 
       function _alSourcePlayv(count, pSourceIds) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(44, 1, count, pSourceIds);
         if (!AL.currentCtx) {
           return
         }
@@ -8593,18 +7283,17 @@ var Love = (function() {
           AL.currentCtx.err = 40963
         }
         for (var i = 0; i < count; ++i) {
-          if (!AL.currentCtx.sources[GROWABLE_HEAP_I32()[pSourceIds + i * 4 >> 2]]) {
+          if (!AL.currentCtx.sources[HEAP32[pSourceIds + i * 4 >> 2]]) {
             AL.currentCtx.err = 40961;
             return
           }
         }
         for (var i = 0; i < count; ++i) {
-          AL.setSourceState(GROWABLE_HEAP_I32()[pSourceIds + i * 4 >> 2], 4114)
+          AL.setSourceState(HEAP32[pSourceIds + i * 4 >> 2], 4114)
         }
       }
 
       function _alSourceQueueBuffers(sourceId, count, pBufferIds) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(45, 1, sourceId, count, pBufferIds);
         if (!AL.currentCtx) {
           return
         }
@@ -8628,7 +7317,7 @@ var Love = (function() {
           }
         }
         for (var i = 0; i < count; ++i) {
-          var bufId = GROWABLE_HEAP_I32()[pBufferIds + i * 4 >> 2];
+          var bufId = HEAP32[pBufferIds + i * 4 >> 2];
           var buf = AL.buffers[bufId];
           if (!buf) {
             AL.currentCtx.err = 40961;
@@ -8643,7 +7332,7 @@ var Love = (function() {
         }
         src.type = 4137;
         for (var i = 0; i < count; ++i) {
-          var bufId = GROWABLE_HEAP_I32()[pBufferIds + i * 4 >> 2];
+          var bufId = HEAP32[pBufferIds + i * 4 >> 2];
           var buf = AL.buffers[bufId];
           buf.refCount++;
           src.bufQueue.push(buf)
@@ -8656,7 +7345,6 @@ var Love = (function() {
       }
 
       function _alSourceStop(sourceId) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(46, 1, sourceId);
         if (!AL.currentCtx) {
           return
         }
@@ -8669,7 +7357,6 @@ var Love = (function() {
       }
 
       function _alSourceStopv(count, pSourceIds) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(47, 1, count, pSourceIds);
         if (!AL.currentCtx) {
           return
         }
@@ -8677,18 +7364,17 @@ var Love = (function() {
           AL.currentCtx.err = 40963
         }
         for (var i = 0; i < count; ++i) {
-          if (!AL.currentCtx.sources[GROWABLE_HEAP_I32()[pSourceIds + i * 4 >> 2]]) {
+          if (!AL.currentCtx.sources[HEAP32[pSourceIds + i * 4 >> 2]]) {
             AL.currentCtx.err = 40961;
             return
           }
         }
         for (var i = 0; i < count; ++i) {
-          AL.setSourceState(GROWABLE_HEAP_I32()[pSourceIds + i * 4 >> 2], 4116)
+          AL.setSourceState(HEAP32[pSourceIds + i * 4 >> 2], 4116)
         }
       }
 
       function _alSourceUnqueueBuffers(sourceId, count, pBufferIds) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(48, 1, sourceId, count, pBufferIds);
         if (!AL.currentCtx) {
           return
         }
@@ -8707,7 +7393,7 @@ var Love = (function() {
         for (var i = 0; i < count; i++) {
           var buf = src.bufQueue.shift();
           buf.refCount--;
-          GROWABLE_HEAP_I32()[pBufferIds + i * 4 >> 2] = buf.id;
+          HEAP32[pBufferIds + i * 4 >> 2] = buf.id;
           src.bufsProcessed--
         }
         if (src.bufQueue.length === 0) {
@@ -8718,7 +7404,6 @@ var Love = (function() {
       }
 
       function _alSourcef(sourceId, param, value) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(49, 1, sourceId, param, value);
         switch (param) {
           case 4097:
           case 4098:
@@ -8743,7 +7428,6 @@ var Love = (function() {
       }
 
       function _alSourcefv(sourceId, param, pValues) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(50, 1, sourceId, param, pValues);
         if (!AL.currentCtx) {
           return
         }
@@ -8766,15 +7450,15 @@ var Love = (function() {
           case 4133:
           case 4134:
           case 8203:
-            var val = GROWABLE_HEAP_F32()[pValues >> 2];
+            var val = HEAPF32[pValues >> 2];
             AL.setSourceParam("alSourcefv", sourceId, param, val);
             break;
           case 4100:
           case 4101:
           case 4102:
-            AL.paramArray[0] = GROWABLE_HEAP_F32()[pValues >> 2];
-            AL.paramArray[1] = GROWABLE_HEAP_F32()[pValues + 4 >> 2];
-            AL.paramArray[2] = GROWABLE_HEAP_F32()[pValues + 8 >> 2];
+            AL.paramArray[0] = HEAPF32[pValues >> 2];
+            AL.paramArray[1] = HEAPF32[pValues + 4 >> 2];
+            AL.paramArray[2] = HEAPF32[pValues + 8 >> 2];
             AL.setSourceParam("alSourcefv", sourceId, param, AL.paramArray);
             break;
           default:
@@ -8784,7 +7468,6 @@ var Love = (function() {
       }
 
       function _alcCaptureCloseDevice(deviceId) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(51, 1, deviceId);
         var c = AL.requireValidCaptureDevice(deviceId, "alcCaptureCloseDevice");
         if (!c) return false;
         delete AL.captures[deviceId];
@@ -8805,7 +7488,6 @@ var Love = (function() {
       }
 
       function _alcCaptureOpenDevice(pDeviceName, requestedSampleRate, format, bufferFrameCapacity) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(52, 1, pDeviceName, requestedSampleRate, format, bufferFrameCapacity);
         var resolvedDeviceName = AL.CAPTURE_DEVICE_NAME;
         if (pDeviceName !== 0) {
           resolvedDeviceName = UTF8ToString(pDeviceName);
@@ -9021,7 +7703,6 @@ var Love = (function() {
       }
 
       function _alcCaptureSamples(deviceId, pFrames, requestedFrameCount) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(53, 1, deviceId, pFrames, requestedFrameCount);
         var c = AL.requireValidCaptureDevice(deviceId, "alcCaptureSamples");
         if (!c) return;
         if (requestedFrameCount < 0 || requestedFrameCount > c.capturedFrameCount) {
@@ -9031,15 +7712,15 @@ var Love = (function() {
         }
 
         function setF32Sample(i, sample) {
-          GROWABLE_HEAP_F32()[pFrames + 4 * i >> 2] = sample
+          HEAPF32[pFrames + 4 * i >> 2] = sample
         }
 
         function setI16Sample(i, sample) {
-          GROWABLE_HEAP_I16()[pFrames + 2 * i >> 1] = sample
+          HEAP16[pFrames + 2 * i >> 1] = sample
         }
 
         function setU8Sample(i, sample) {
-          GROWABLE_HEAP_I8()[pFrames + i >> 0] = sample
+          HEAP8[pFrames + i >> 0] = sample
         }
         var setSample;
         switch (c.requestedSampleType) {
@@ -9084,7 +7765,6 @@ var Love = (function() {
       }
 
       function _alcCaptureStart(deviceId) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(54, 1, deviceId);
         var c = AL.requireValidCaptureDevice(deviceId, "alcCaptureStart");
         if (!c) return;
         if (c.isCapturing) {
@@ -9096,14 +7776,12 @@ var Love = (function() {
       }
 
       function _alcCaptureStop(deviceId) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(55, 1, deviceId);
         var c = AL.requireValidCaptureDevice(deviceId, "alcCaptureStop");
         if (!c) return;
         c.isCapturing = false
       }
 
       function _alcCloseDevice(deviceId) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(56, 1, deviceId);
         if (!(deviceId in AL.deviceRefCounts) || AL.deviceRefCounts[deviceId] > 0) {
           return 0
         }
@@ -9113,7 +7791,6 @@ var Love = (function() {
       }
 
       function _alcCreateContext(deviceId, pAttrList) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(57, 1, deviceId, pAttrList);
         if (!(deviceId in AL.deviceRefCounts)) {
           AL.alcErr = 40961;
           return 0
@@ -9126,12 +7803,12 @@ var Love = (function() {
           var attr = 0;
           var val = 0;
           while (true) {
-            attr = GROWABLE_HEAP_I32()[pAttrList++];
+            attr = HEAP32[pAttrList++];
             attrs.push(attr);
             if (attr === 0) {
               break
             }
-            val = GROWABLE_HEAP_I32()[pAttrList++];
+            val = HEAP32[pAttrList++];
             attrs.push(val);
             switch (attr) {
               case 4103:
@@ -9215,11 +7892,11 @@ var Love = (function() {
           hrtf: hrtf || false,
           _err: 0,
           get err() {
-            return this._err
+            return Browser._err
           },
           set err(val) {
-            if (this._err === 0 || val === 0) {
-              this._err = val
+            if (Browser._err === 0 || val === 0) {
+              Browser._err = val
             }
           }
         };
@@ -9238,7 +7915,6 @@ var Love = (function() {
       }
 
       function _alcDestroyContext(contextId) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(58, 1, contextId);
         var ctx = AL.contexts[contextId];
         if (AL.currentCtx === ctx) {
           AL.alcErr = 40962;
@@ -9253,7 +7929,6 @@ var Love = (function() {
       }
 
       function _alcGetCurrentContext() {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(59, 1);
         if (AL.currentCtx !== null) {
           return AL.currentCtx.id
         } else {
@@ -9262,23 +7937,21 @@ var Love = (function() {
       }
 
       function _alcGetError(deviceId) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(60, 1, deviceId);
         var err = AL.alcErr;
         AL.alcErr = 0;
         return err
       }
 
       function _alcGetIntegerv(deviceId, param, size, pValues) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(61, 1, deviceId, param, size, pValues);
         if (size === 0 || !pValues) {
           return
         }
         switch (param) {
           case 4096:
-            GROWABLE_HEAP_I32()[pValues >> 2] = 1;
+            HEAP32[pValues >> 2] = 1;
             break;
           case 4097:
-            GROWABLE_HEAP_I32()[pValues >> 2] = 1;
+            HEAP32[pValues >> 2] = 1;
             break;
           case 4098:
             if (!(deviceId in AL.deviceRefCounts)) {
@@ -9289,7 +7962,7 @@ var Love = (function() {
               AL.alcErr = 40962;
               return
             }
-            GROWABLE_HEAP_I32()[pValues >> 2] = AL.currentCtx.attrs.length;
+            HEAP32[pValues >> 2] = AL.currentCtx.attrs.length;
             break;
           case 4099:
             if (!(deviceId in AL.deviceRefCounts)) {
@@ -9301,7 +7974,7 @@ var Love = (function() {
               return
             }
             for (var i = 0; i < AL.currentCtx.attrs.length; i++) {
-              GROWABLE_HEAP_I32()[pValues + i * 4 >> 2] = AL.currentCtx.attrs[i]
+              HEAP32[pValues + i * 4 >> 2] = AL.currentCtx.attrs[i]
             }
             break;
           case 4103:
@@ -9313,7 +7986,7 @@ var Love = (function() {
               AL.alcErr = 40962;
               return
             }
-            GROWABLE_HEAP_I32()[pValues >> 2] = AL.currentCtx.audioCtx.sampleRate;
+            HEAP32[pValues >> 2] = AL.currentCtx.audioCtx.sampleRate;
             break;
           case 4112:
           case 4113:
@@ -9325,7 +7998,7 @@ var Love = (function() {
               AL.alcErr = 40962;
               return
             }
-            GROWABLE_HEAP_I32()[pValues >> 2] = 2147483647;
+            HEAP32[pValues >> 2] = 2147483647;
             break;
           case 6546:
           case 6547:
@@ -9340,14 +8013,14 @@ var Love = (function() {
                 hrtfStatus = ctx.hrtf ? 1 : 0
               }
             }
-            GROWABLE_HEAP_I32()[pValues >> 2] = hrtfStatus;
+            HEAP32[pValues >> 2] = hrtfStatus;
             break;
           case 6548:
             if (!(deviceId in AL.deviceRefCounts)) {
               AL.alcErr = 40961;
               return
             }
-            GROWABLE_HEAP_I32()[pValues >> 2] = 1;
+            HEAP32[pValues >> 2] = 1;
             break;
           case 131075:
             if (!(deviceId in AL.deviceRefCounts)) {
@@ -9358,7 +8031,7 @@ var Love = (function() {
               AL.alcErr = 40962;
               return
             }
-            GROWABLE_HEAP_I32()[pValues >> 2] = 1;
+            HEAP32[pValues >> 2] = 1;
           case 786:
             var c = AL.requireValidCaptureDevice(deviceId, "alcGetIntegerv");
             if (!c) {
@@ -9368,7 +8041,7 @@ var Love = (function() {
             var dstfreq = c.requestedSampleRate;
             var srcfreq = c.audioCtx.sampleRate;
             var nsamples = Math.floor(n * (dstfreq / srcfreq));
-            GROWABLE_HEAP_I32()[pValues >> 2] = nsamples;
+            HEAP32[pValues >> 2] = nsamples;
             break;
           default:
             AL.alcErr = 40963;
@@ -9377,7 +8050,6 @@ var Love = (function() {
       }
 
       function _alcGetString(deviceId, param) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(62, 1, deviceId, param);
         if (AL.alcStringCache[param]) {
           return AL.alcStringCache[param]
         }
@@ -9450,7 +8122,6 @@ var Love = (function() {
       }
 
       function _alcMakeContextCurrent(contextId) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(63, 1, contextId);
         if (contextId === 0) {
           AL.currentCtx = null;
           return 0
@@ -9461,7 +8132,6 @@ var Love = (function() {
       }
 
       function _alcOpenDevice(pDeviceName) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(64, 1, pDeviceName);
         if (pDeviceName) {
           var name = UTF8ToString(pDeviceName);
           if (name !== AL.DEVICE_NAME) {
@@ -9477,6 +8147,7 @@ var Love = (function() {
         }
       }
 
+
       function _clock() {
         if (_clock.start === undefined) _clock.start = Date.now();
         return (Date.now() - _clock.start) * (1e6 / 1e3) | 0
@@ -9487,20 +8158,22 @@ var Love = (function() {
       }
 
       function _dlclose(handle) {
-        abort("To use dlopen, you need to use Emscripten's linking support, see https://github.com/emscripten-core/emscripten/wiki/Linking")
+        Module.abort("To use dlopen, you need to use Emscripten's linking support, see https://github.com/emscripten-core/emscripten/wiki/Linking")
       }
 
       function _dlerror() {
-        abort("To use dlopen, you need to use Emscripten's linking support, see https://github.com/emscripten-core/emscripten/wiki/Linking")
+        Module.abort("To use dlopen, you need to use Emscripten's linking support, see https://github.com/emscripten-core/emscripten/wiki/Linking")
       }
 
       function _dlopen(filename, flag) {
-        abort("To use dlopen, you need to use Emscripten's linking support, see https://github.com/emscripten-core/emscripten/wiki/Linking")
+        Module.abort("To use dlopen, you need to use Emscripten's linking support, see https://github.com/emscripten-core/emscripten/wiki/Linking")
       }
 
       function _dlsym(handle, symbol) {
-        abort("To use dlopen, you need to use Emscripten's linking support, see https://github.com/emscripten-core/emscripten/wiki/Linking")
+        Module.abort("To use dlopen, you need to use Emscripten's linking support, see https://github.com/emscripten-core/emscripten/wiki/Linking")
       }
+
+
       var EGL = {
         errorCode: 12288,
         defaultDisplayInitialized: false,
@@ -9524,24 +8197,24 @@ var Love = (function() {
           }
           if (attribList) {
             for (;;) {
-              var param = GROWABLE_HEAP_I32()[attribList >> 2];
+              var param = HEAP32[attribList >> 2];
               if (param == 12321) {
-                var alphaSize = GROWABLE_HEAP_I32()[attribList + 4 >> 2];
+                var alphaSize = HEAP32[attribList + 4 >> 2];
                 EGL.contextAttributes.alpha = alphaSize > 0
               } else if (param == 12325) {
-                var depthSize = GROWABLE_HEAP_I32()[attribList + 4 >> 2];
+                var depthSize = HEAP32[attribList + 4 >> 2];
                 EGL.contextAttributes.depth = depthSize > 0
               } else if (param == 12326) {
-                var stencilSize = GROWABLE_HEAP_I32()[attribList + 4 >> 2];
+                var stencilSize = HEAP32[attribList + 4 >> 2];
                 EGL.contextAttributes.stencil = stencilSize > 0
               } else if (param == 12337) {
-                var samples = GROWABLE_HEAP_I32()[attribList + 4 >> 2];
+                var samples = HEAP32[attribList + 4 >> 2];
                 EGL.contextAttributes.antialias = samples > 0
               } else if (param == 12338) {
-                var samples = GROWABLE_HEAP_I32()[attribList + 4 >> 2];
+                var samples = HEAP32[attribList + 4 >> 2];
                 EGL.contextAttributes.antialias = samples == 1
               } else if (param == 12544) {
-                var requestedPriority = GROWABLE_HEAP_I32()[attribList + 4 >> 2];
+                var requestedPriority = HEAP32[attribList + 4 >> 2];
                 EGL.contextAttributes.lowLatency = requestedPriority != 12547
               } else if (param == 12344) {
                 break
@@ -9554,10 +8227,10 @@ var Love = (function() {
             return 0
           }
           if (numConfigs) {
-            GROWABLE_HEAP_I32()[numConfigs >> 2] = 1
+            HEAP32[numConfigs >> 2] = 1
           }
           if (config && config_size > 0) {
-            GROWABLE_HEAP_I32()[config >> 2] = 62002
+            HEAP32[config >> 2] = 62002
           }
           EGL.setErrorCode(12288);
           return 1
@@ -9565,7 +8238,6 @@ var Love = (function() {
       };
 
       function _eglBindAPI(api) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(65, 1, api);
         if (api == 12448) {
           EGL.setErrorCode(12288);
           return 1
@@ -9576,7 +8248,6 @@ var Love = (function() {
       }
 
       function _eglChooseConfig(display, attrib_list, configs, config_size, numConfigs) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(66, 1, display, attrib_list, configs, config_size, numConfigs);
         return EGL.chooseConfig(display, attrib_list, configs, config_size, numConfigs)
       }
 
@@ -9625,6 +8296,7 @@ var Love = (function() {
         }
       }
 
+      // Graphics
       function __webgl_enable_WEBGL_multi_draw(ctx) {
         return !!(ctx.multiDrawWebgl = ctx.getExtension("WEBGL_multi_draw"))
       }
@@ -9638,7 +8310,7 @@ var Love = (function() {
         uniforms: [],
         shaders: [],
         vaos: [],
-        contexts: {},
+        contexts: [],
         offscreenCanvases: {},
         timerQueriesEXT: [],
         byteSizeByTypeRoot: 5120,
@@ -9759,8 +8431,8 @@ var Love = (function() {
         getSource: function(shader, count, string, length) {
           var source = "";
           for (var i = 0; i < count; ++i) {
-            var len = length ? GROWABLE_HEAP_I32()[length + i * 4 >> 2] : -1;
-            source += UTF8ToString(GROWABLE_HEAP_I32()[string + i * 4 >> 2], len < 0 ? undefined : len)
+            var len = length ? HEAP32[length + i * 4 >> 2] : -1;
+            source += UTF8ToString(HEAP32[string + i * 4 >> 2], len < 0 ? undefined : len)
           }
           return source
         },
@@ -9781,7 +8453,7 @@ var Love = (function() {
             var size = GL.calcBufLength(cb.size, cb.type, cb.stride, count);
             var buf = GL.getTempVertexBuffer(size);
             GLctx.bindBuffer(34962, buf);
-            GLctx.bufferSubData(34962, 0, GROWABLE_HEAP_U8().subarray(cb.ptr, cb.ptr + size));
+            GLctx.bufferSubData(34962, 0, HEAPU8.subarray(cb.ptr, cb.ptr + size));
             cb.vertexAttribPointerAdaptor.call(GLctx, i, cb.size, cb.type, cb.normalized, cb.stride, 0)
           }
         },
@@ -9797,8 +8469,7 @@ var Love = (function() {
           return handle
         },
         registerContext: function(ctx, webGLContextAttributes) {
-          var handle = _malloc(8);
-          GROWABLE_HEAP_I32()[handle + 4 >> 2] = _pthread_self();
+          var handle = GL.getNewId(GL.contexts);
           var context = {
             handle: handle,
             attributes: webGLContextAttributes,
@@ -9837,9 +8508,10 @@ var Love = (function() {
         },
         deleteContext: function(contextHandle) {
           if (GL.currentContext === GL.contexts[contextHandle]) GL.currentContext = null;
-          if (typeof JSEvents === "object") JSEvents.removeAllHandlersOnTarget(GL.contexts[contextHandle].GLctx.canvas);
-          if (GL.contexts[contextHandle] && GL.contexts[contextHandle].GLctx.canvas) GL.contexts[contextHandle].GLctx.canvas.GLctxObject = undefined;
-          _free(GL.contexts[contextHandle].handle);
+          if (typeof JSEvents === "object")
+            JSEvents.setEventHandler(GL.contexts[contextHandle].GLctx.canvas);
+          if (GL.contexts[contextHandle] && GL.contexts[contextHandle].GLctx.canvas)
+            GL.contexts[contextHandle].GLctx.canvas.GLctxObject = undefined;
           GL.contexts[contextHandle] = null
         },
         initExtensions: function(context) {
@@ -9894,16 +8566,15 @@ var Love = (function() {
       };
 
       function _eglCreateContext(display, config, hmm, contextAttribs) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(67, 1, display, config, hmm, contextAttribs);
         if (display != 62e3) {
           EGL.setErrorCode(12296);
           return 0
         }
         var glesContextVersion = 1;
         for (;;) {
-          var param = GROWABLE_HEAP_I32()[contextAttribs >> 2];
+          var param = HEAP32[contextAttribs >> 2];
           if (param == 12440) {
-            glesContextVersion = GROWABLE_HEAP_I32()[contextAttribs + 4 >> 2]
+            glesContextVersion = HEAP32[contextAttribs + 4 >> 2]
           } else if (param == 12344) {
             break
           } else {
@@ -9935,7 +8606,6 @@ var Love = (function() {
       }
 
       function _eglCreateWindowSurface(display, config, win, attrib_list) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(68, 1, display, config, win, attrib_list);
         if (display != 62e3) {
           EGL.setErrorCode(12296);
           return 0
@@ -9949,7 +8619,6 @@ var Love = (function() {
       }
 
       function _eglDestroyContext(display, context) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(69, 1, display, context);
         if (display != 62e3) {
           EGL.setErrorCode(12296);
           return 0
@@ -9967,7 +8636,6 @@ var Love = (function() {
       }
 
       function _eglDestroySurface(display, surface) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(70, 1, display, surface);
         if (display != 62e3) {
           EGL.setErrorCode(12296);
           return 0
@@ -9987,7 +8655,6 @@ var Love = (function() {
       }
 
       function _eglGetConfigAttrib(display, config, attribute, value) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(71, 1, display, config, attribute, value);
         if (display != 62e3) {
           EGL.setErrorCode(12296);
           return 0
@@ -10003,92 +8670,92 @@ var Love = (function() {
         EGL.setErrorCode(12288);
         switch (attribute) {
           case 12320:
-            GROWABLE_HEAP_I32()[value >> 2] = EGL.contextAttributes.alpha ? 32 : 24;
+            HEAP32[value >> 2] = EGL.contextAttributes.alpha ? 32 : 24;
             return 1;
           case 12321:
-            GROWABLE_HEAP_I32()[value >> 2] = EGL.contextAttributes.alpha ? 8 : 0;
+            HEAP32[value >> 2] = EGL.contextAttributes.alpha ? 8 : 0;
             return 1;
           case 12322:
-            GROWABLE_HEAP_I32()[value >> 2] = 8;
+            HEAP32[value >> 2] = 8;
             return 1;
           case 12323:
-            GROWABLE_HEAP_I32()[value >> 2] = 8;
+            HEAP32[value >> 2] = 8;
             return 1;
           case 12324:
-            GROWABLE_HEAP_I32()[value >> 2] = 8;
+            HEAP32[value >> 2] = 8;
             return 1;
           case 12325:
-            GROWABLE_HEAP_I32()[value >> 2] = EGL.contextAttributes.depth ? 24 : 0;
+            HEAP32[value >> 2] = EGL.contextAttributes.depth ? 24 : 0;
             return 1;
           case 12326:
-            GROWABLE_HEAP_I32()[value >> 2] = EGL.contextAttributes.stencil ? 8 : 0;
+            HEAP32[value >> 2] = EGL.contextAttributes.stencil ? 8 : 0;
             return 1;
           case 12327:
-            GROWABLE_HEAP_I32()[value >> 2] = 12344;
+            HEAP32[value >> 2] = 12344;
             return 1;
           case 12328:
-            GROWABLE_HEAP_I32()[value >> 2] = 62002;
+            HEAP32[value >> 2] = 62002;
             return 1;
           case 12329:
-            GROWABLE_HEAP_I32()[value >> 2] = 0;
+            HEAP32[value >> 2] = 0;
             return 1;
           case 12330:
-            GROWABLE_HEAP_I32()[value >> 2] = 4096;
+            HEAP32[value >> 2] = 4096;
             return 1;
           case 12331:
-            GROWABLE_HEAP_I32()[value >> 2] = 16777216;
+            HEAP32[value >> 2] = 16777216;
             return 1;
           case 12332:
-            GROWABLE_HEAP_I32()[value >> 2] = 4096;
+            HEAP32[value >> 2] = 4096;
             return 1;
           case 12333:
-            GROWABLE_HEAP_I32()[value >> 2] = 0;
+            HEAP32[value >> 2] = 0;
             return 1;
           case 12334:
-            GROWABLE_HEAP_I32()[value >> 2] = 0;
+            HEAP32[value >> 2] = 0;
             return 1;
           case 12335:
-            GROWABLE_HEAP_I32()[value >> 2] = 12344;
+            HEAP32[value >> 2] = 12344;
             return 1;
           case 12337:
-            GROWABLE_HEAP_I32()[value >> 2] = EGL.contextAttributes.antialias ? 4 : 0;
+            HEAP32[value >> 2] = EGL.contextAttributes.antialias ? 4 : 0;
             return 1;
           case 12338:
-            GROWABLE_HEAP_I32()[value >> 2] = EGL.contextAttributes.antialias ? 1 : 0;
+            HEAP32[value >> 2] = EGL.contextAttributes.antialias ? 1 : 0;
             return 1;
           case 12339:
-            GROWABLE_HEAP_I32()[value >> 2] = 4;
+            HEAP32[value >> 2] = 4;
             return 1;
           case 12340:
-            GROWABLE_HEAP_I32()[value >> 2] = 12344;
+            HEAP32[value >> 2] = 12344;
             return 1;
           case 12341:
           case 12342:
           case 12343:
-            GROWABLE_HEAP_I32()[value >> 2] = -1;
+            HEAP32[value >> 2] = -1;
             return 1;
           case 12345:
           case 12346:
-            GROWABLE_HEAP_I32()[value >> 2] = 0;
+            HEAP32[value >> 2] = 0;
             return 1;
           case 12347:
-            GROWABLE_HEAP_I32()[value >> 2] = 0;
+            HEAP32[value >> 2] = 0;
             return 1;
           case 12348:
-            GROWABLE_HEAP_I32()[value >> 2] = 1;
+            HEAP32[value >> 2] = 1;
             return 1;
           case 12349:
           case 12350:
-            GROWABLE_HEAP_I32()[value >> 2] = 0;
+            HEAP32[value >> 2] = 0;
             return 1;
           case 12351:
-            GROWABLE_HEAP_I32()[value >> 2] = 12430;
+            HEAP32[value >> 2] = 12430;
             return 1;
           case 12352:
-            GROWABLE_HEAP_I32()[value >> 2] = 4;
+            HEAP32[value >> 2] = 4;
             return 1;
           case 12354:
-            GROWABLE_HEAP_I32()[value >> 2] = 0;
+            HEAP32[value >> 2] = 0;
             return 1;
           default:
             EGL.setErrorCode(12292);
@@ -10097,29 +8764,25 @@ var Love = (function() {
       }
 
       function _eglGetDisplay(nativeDisplayType) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(72, 1, nativeDisplayType);
         EGL.setErrorCode(12288);
         return 62e3
       }
 
       function _eglGetError() {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(73, 1);
         return EGL.errorCode
       }
 
       function _eglGetProcAddress(name_) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(74, 1, name_);
-        return _emscripten_GetProcAddress(name_)
+        return Module.asm.emscripten_GetProcAddress(name_)
       }
 
       function _eglInitialize(display, majorVersion, minorVersion) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(75, 1, display, majorVersion, minorVersion);
         if (display == 62e3) {
           if (majorVersion) {
-            GROWABLE_HEAP_I32()[majorVersion >> 2] = 1
+            HEAP32[majorVersion >> 2] = 1
           }
           if (minorVersion) {
-            GROWABLE_HEAP_I32()[minorVersion >> 2] = 4
+            HEAP32[minorVersion >> 2] = 4
           }
           EGL.defaultDisplayInitialized = true;
           EGL.setErrorCode(12288);
@@ -10131,7 +8794,6 @@ var Love = (function() {
       }
 
       function _eglMakeCurrent(display, draw, read, context) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(76, 1, display, draw, read, context);
         if (display != 62e3) {
           EGL.setErrorCode(12296);
           return 0
@@ -10153,7 +8815,6 @@ var Love = (function() {
       }
 
       function _eglQueryString(display, name) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(77, 1, display, name);
         if (display != 62e3) {
           EGL.setErrorCode(12296);
           return 0
@@ -10183,7 +8844,6 @@ var Love = (function() {
       }
 
       function _eglSwapBuffers() {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(78, 1);
         if (!EGL.defaultDisplayInitialized) {
           EGL.setErrorCode(12289)
         } else if (!Module.ctx) {
@@ -10198,7 +8858,6 @@ var Love = (function() {
       }
 
       function _eglSwapInterval(display, interval) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(79, 1, display, interval);
         if (display != 62e3) {
           EGL.setErrorCode(12296);
           return 0
@@ -10210,7 +8869,6 @@ var Love = (function() {
       }
 
       function _eglTerminate(display) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(80, 1, display);
         if (display != 62e3) {
           EGL.setErrorCode(12296);
           return 0
@@ -10224,7 +8882,6 @@ var Love = (function() {
       }
 
       function _eglWaitClient() {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(81, 1);
         EGL.setErrorCode(12288);
         return 1
       }
@@ -10234,7 +8891,6 @@ var Love = (function() {
       }
 
       function _eglWaitNative(nativeEngineId) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(82, 1, nativeEngineId);
         EGL.setErrorCode(12288);
         return 1
       }
@@ -10244,33 +8900,84 @@ var Love = (function() {
         Browser.mainLoop.func = null
       }
 
-      function _emscripten_check_blocking_allowed() {
-        if (ENVIRONMENT_IS_NODE) return;
-        if (ENVIRONMENT_IS_WORKER) return;
-        warnOnce("Blocking on the main thread is very dangerous, see https://emscripten.org/docs/porting/pthreads.html#blocking-on-the-main-browser-thread")
-      }
 
-      function _emscripten_conditional_set_current_thread_status(expectedStatus, newStatus) {
-        expectedStatus = expectedStatus | 0;
-        newStatus = newStatus | 0
-      }
+      // JSEvents is a sloppy object that currently performs different tasks from different domains.
+      // JSEvents wraps JavaScript's default DOM events.
+      // JSEvents also executes deferred calls, in particular:
+      // 1. requesting pointer lock
+      // 2. requesting fullscreen mode
       var JSEvents = {
-        inEventHandler: 0,
-        removeAllEventListeners: function() {
-          for (var i = JSEvents.eventHandlers.length - 1; i >= 0; --i) {
-            JSEvents._removeHandler(i)
+        // recursion counter
+        depth: 0,
+        // list of event handlers
+        handlers: [],
+        // deferred calls queue
+        calls: [],
+
+        reset: function() {
+          // remove all event listeners
+          for (var i = JSEvents.handlers.length - 1; i >= 0; i--) {
+            var handler = JSEvents.handlers[i];
+            handler.target.removeEventListener(handler.eventTypeString, handler.eventListenerFunc);
           }
-          JSEvents.eventHandlers = [];
-          JSEvents.deferredCalls = []
+          // flush the arrays
+          JSEvents.handlers.length = 0;
+          JSEvents.calls.length = 0;
         },
-        registerRemoveEventListeners: function() {
-          if (!JSEvents.removeEventListenersRegistered) {
-            __ATEXIT__.push(JSEvents.removeAllEventListeners);
-            JSEvents.removeEventListenersRegistered = true
+
+        removeEventHandlers: function(target, eventTypeString) {
+          // removes the event handler if "callbackfunc" is null
+          for (var i = JSEvents.handlers.length - 1; i >= 0; i--) {
+            var handler = JSEvents.handlers[i];
+            if (handler.target == target) {
+              if (!eventTypeString || handler.eventTypeString == eventTypeString) {
+                target.removeEventListener(handler.eventTypeString, handler.eventListenerFunc);
+                JSEvents.handlers.splice(i, 1)
+              }
+            }
           }
         },
-        deferredCalls: [],
-        deferCall: function(targetFunction, precedence, argsList) {
+
+        addEventHandler: function(target, eventTypeString, handler) {
+          // handlers must have both "callbackfunc" and "handlerFunc"
+          //console.assert(handler.handlerFunc, 'The event handler must include "handlerFunc"');
+          //console.assert(handler.callbackfunc, 'The event handler must include "callbackfunc"');
+          handler.target = target;
+          handler.eventTypeString = eventTypeString;
+          // track recursion depth
+          var JSEvents = this;
+          handler.eventListenerFunc = function(event) {
+            JSEvents.depth ++;
+            JSEvents.currentEventHandler = handler;
+            JSEvents.runDeferredCalls();
+            handler.handlerFunc(event);
+            JSEvents.runDeferredCalls();
+            JSEvents.depth --;
+            //console.assert(JSEvents.depth >= 0, 'Recursion depth counter is out of sync');
+          };
+          target.addEventListener(handler.eventTypeString, handler.eventListenerFunc, handler.useCapture);
+          JSEvents.handlers.push(handler);
+        },
+
+        setEventHandler: function(target, eventTypeString, handler) {
+          JSEvents.removeEventHandlers(target, eventTypeString);
+          if (handler && handler.callbackfunc)
+            JSEvents.addEventHandler(target, eventTypeString, handler);
+          //else
+            //JSEvents.removeEventHandlers(target, eventTypeString);
+        },
+
+        removeDeferredCalls: function(targetFunction) {
+          for (var i = JSEvents.calls.length - 1; i >= 0; i --) {
+            if (JSEvents.calls[i].targetFunction == targetFunction)
+              JSEvents.calls.splice(i, 1);
+          }
+        },
+
+        deferCall: function(func, precedence, args) {
+/*
+          // this is a silly way of avoiding duplicate calls,
+          // this snippet doesn't seem to make any difference at all
           function arraysHaveEqualContent(arrA, arrB) {
             if (arrA.length != arrB.length) return false;
             for (var i in arrA) {
@@ -10278,78 +8985,42 @@ var Love = (function() {
             }
             return true
           }
-          for (var i in JSEvents.deferredCalls) {
-            var call = JSEvents.deferredCalls[i];
-            if (call.targetFunction == targetFunction && arraysHaveEqualContent(call.argsList, argsList)) {
+          for (var i in JSEvents.calls) {
+            var call = JSEvents.calls[i];
+            if (call.func == func && arraysHaveEqualContent(call.args, args)) {
+              console.warn('repeating requests');
               return
             }
           }
-          JSEvents.deferredCalls.push({
-            targetFunction: targetFunction,
+*/
+          // push the new event to the list
+          JSEvents.calls.push({
+            func: func,
             precedence: precedence,
-            argsList: argsList
+            args: args
           });
-          JSEvents.deferredCalls.sort(function(x, y) {
+          // TODO: we don't need to sort during each insertion
+          // sorts the deferred calls based on precedence
+          JSEvents.calls.sort(function(x, y) {
             return x.precedence < y.precedence
-          })
+          });
         },
-        removeDeferredCalls: function(targetFunction) {
-          for (var i = 0; i < JSEvents.deferredCalls.length; ++i) {
-            if (JSEvents.deferredCalls[i].targetFunction == targetFunction) {
-              JSEvents.deferredCalls.splice(i, 1);
-              --i
-            }
-          }
-        },
-        canPerformEventHandlerRequests: function() {
-          return JSEvents.inEventHandler && JSEvents.currentEventHandler.allowsDeferredCalls
-        },
+
         runDeferredCalls: function() {
-          if (!JSEvents.canPerformEventHandlerRequests()) {
-            return
+          //if (!JSEvents.canPerformEventHandlerRequests())
+          //  return
+          for (var i = JSEvents.calls.length - 1; i >= 0; i--) {
+            var call = JSEvents.calls[i];
+            JSEvents.calls.splice(i, 1);
+            call.func.apply(null, call.args)
           }
-          for (var i = 0; i < JSEvents.deferredCalls.length; ++i) {
-            var call = JSEvents.deferredCalls[i];
-            JSEvents.deferredCalls.splice(i, 1);
-            --i;
-            call.targetFunction.apply(null, call.argsList)
-          }
+          //console.assert(JSEvents.calls.length == 0, 'Failed to process all deferred calls');
         },
-        eventHandlers: [],
-        removeAllHandlersOnTarget: function(target, eventTypeString) {
-          for (var i = 0; i < JSEvents.eventHandlers.length; ++i) {
-            if (JSEvents.eventHandlers[i].target == target && (!eventTypeString || eventTypeString == JSEvents.eventHandlers[i].eventTypeString)) {
-              JSEvents._removeHandler(i--)
-            }
-          }
+        
+        canPerformEventHandlerRequests: function() {
+          return (JSEvents.depth == 0) || (JSEvents.currentEventHandler.allowsDeferredCalls == true);
         },
-        _removeHandler: function(i) {
-          var h = JSEvents.eventHandlers[i];
-          h.target.removeEventListener(h.eventTypeString, h.eventListenerFunc, h.useCapture);
-          JSEvents.eventHandlers.splice(i, 1)
-        },
-        registerOrRemoveHandler: function(eventHandler) {
-          var jsEventHandler = function jsEventHandler(event) {
-            ++JSEvents.inEventHandler;
-            JSEvents.currentEventHandler = eventHandler;
-            JSEvents.runDeferredCalls();
-            eventHandler.handlerFunc(event);
-            JSEvents.runDeferredCalls();
-            --JSEvents.inEventHandler
-          };
-          if (eventHandler.callbackfunc) {
-            eventHandler.eventListenerFunc = jsEventHandler;
-            eventHandler.target.addEventListener(eventHandler.eventTypeString, jsEventHandler, eventHandler.useCapture);
-            JSEvents.eventHandlers.push(eventHandler);
-            JSEvents.registerRemoveEventListeners()
-          } else {
-            for (var i = 0; i < JSEvents.eventHandlers.length; ++i) {
-              if (JSEvents.eventHandlers[i].target == eventHandler.target && JSEvents.eventHandlers[i].eventTypeString == eventHandler.eventTypeString) {
-                JSEvents._removeHandler(i--)
-              }
-            }
-          }
-        },
+        
         queueEventHandlerOnThread_iiii: function(targetThread, eventHandlerFunc, eventTypeId, eventData, userData) {
           var stackTop = stackSave();
           var varargs = stackAlloc(12);
@@ -10359,6 +9030,7 @@ var Love = (function() {
           __emscripten_call_on_thread(0, targetThread, 637534208, eventHandlerFunc, eventData, varargs);
           stackRestore(stackTop)
         },
+        
         getTargetThreadForEventCallback: function(targetThread) {
           switch (targetThread) {
             case 1:
@@ -10369,309 +9041,40 @@ var Love = (function() {
               return targetThread
           }
         },
-        getNodeNameForTarget: function(target) {
-          if (!target) return "";
-          if (target == window) return "#window";
-          if (target == screen) return "#screen";
-          return target && target.nodeName ? target.nodeName : ""
-        },
-        fullscreenEnabled: function() {
-          return document.fullscreenEnabled || document.webkitFullscreenEnabled
-        }
       };
-      var __currentFullscreenStrategy = {};
-
-      function maybeCStringToJsString(cString) {
-        return cString > 2 ? UTF8ToString(cString) : cString
-      }
-      var specialHTMLTargets = [0, typeof document !== "undefined" ? document : 0, typeof window !== "undefined" ? window : 0];
-
-      function findEventTarget(target) {
-        target = maybeCStringToJsString(target);
-        var domElement = specialHTMLTargets[target] || (typeof document !== "undefined" ? document.querySelector(target) : undefined);
-        return domElement
-      }
-
-      function findCanvasEventTarget(target) {
-        return findEventTarget(target)
-      }
-
-      function _emscripten_get_canvas_element_size_calling_thread(target, width, height) {
-        var canvas = findCanvasEventTarget(target);
-        if (!canvas) return -4;
-        if (canvas.canvasSharedPtr) {
-          var w = GROWABLE_HEAP_I32()[canvas.canvasSharedPtr >> 2];
-          var h = GROWABLE_HEAP_I32()[canvas.canvasSharedPtr + 4 >> 2];
-          GROWABLE_HEAP_I32()[width >> 2] = w;
-          GROWABLE_HEAP_I32()[height >> 2] = h
-        } else if (canvas.offscreenCanvas) {
-          GROWABLE_HEAP_I32()[width >> 2] = canvas.offscreenCanvas.width;
-          GROWABLE_HEAP_I32()[height >> 2] = canvas.offscreenCanvas.height
-        } else if (!canvas.controlTransferredOffscreen) {
-          GROWABLE_HEAP_I32()[width >> 2] = canvas.width;
-          GROWABLE_HEAP_I32()[height >> 2] = canvas.height
-        } else {
-          return -4
-        }
-        return 0
-      }
-
-      function _emscripten_get_canvas_element_size_main_thread(target, width, height) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(83, 1, target, width, height);
-        return _emscripten_get_canvas_element_size_calling_thread(target, width, height)
-      }
 
       function _emscripten_get_canvas_element_size(target, width, height) {
-        var canvas = findCanvasEventTarget(target);
-        if (canvas) {
-          return _emscripten_get_canvas_element_size_calling_thread(target, width, height)
-        } else {
-          return _emscripten_get_canvas_element_size_main_thread(target, width, height)
-        }
-      }
-
-      function __get_canvas_element_size(target) {
-        var stackTop = stackSave();
-        var w = stackAlloc(8);
-        var h = w + 4;
-        var targetInt = stackAlloc(target.id.length + 1);
-        stringToUTF8(target.id, targetInt, target.id.length + 1);
-        var ret = _emscripten_get_canvas_element_size(targetInt, w, h);
-        var size = [GROWABLE_HEAP_I32()[w >> 2], GROWABLE_HEAP_I32()[h >> 2]];
-        stackRestore(stackTop);
-        return size
-      }
-
-      function stringToNewUTF8(jsString) {
-        var length = lengthBytesUTF8(jsString) + 1;
-        var cString = _malloc(length);
-        stringToUTF8(jsString, cString, length);
-        return cString
-      }
-
-      function _emscripten_set_offscreencanvas_size_on_target_thread_js(targetThread, targetCanvas, width, height) {
-        var stackTop = stackSave();
-        var varargs = stackAlloc(12);
-        var targetCanvasPtr = 0;
-        if (targetCanvas) {
-          targetCanvasPtr = stringToNewUTF8(targetCanvas)
-        }
-        GROWABLE_HEAP_I32()[varargs >> 2] = targetCanvasPtr;
-        GROWABLE_HEAP_I32()[varargs + 4 >> 2] = width;
-        GROWABLE_HEAP_I32()[varargs + 8 >> 2] = height;
-        __emscripten_call_on_thread(0, targetThread, 657457152, 0, targetCanvasPtr, varargs);
-        stackRestore(stackTop)
-      }
-
-      function _emscripten_set_offscreencanvas_size_on_target_thread(targetThread, targetCanvas, width, height) {
-        targetCanvas = targetCanvas ? UTF8ToString(targetCanvas) : "";
-        _emscripten_set_offscreencanvas_size_on_target_thread_js(targetThread, targetCanvas, width, height)
-      }
-
-      function _emscripten_set_canvas_element_size_calling_thread(target, width, height) {
-        var canvas = findCanvasEventTarget(target);
+        var canvas = Browser.findTarget(target);
         if (!canvas) return -4;
-        if (canvas.canvasSharedPtr) {
-          GROWABLE_HEAP_I32()[canvas.canvasSharedPtr >> 2] = width;
-          GROWABLE_HEAP_I32()[canvas.canvasSharedPtr + 4 >> 2] = height
-        }
-        if (canvas.offscreenCanvas || !canvas.controlTransferredOffscreen) {
-          if (canvas.offscreenCanvas) canvas = canvas.offscreenCanvas;
-          var autoResizeViewport = false;
-          if (canvas.GLctxObject && canvas.GLctxObject.GLctx) {
-            var prevViewport = canvas.GLctxObject.GLctx.getParameter(2978);
-            autoResizeViewport = prevViewport[0] === 0 && prevViewport[1] === 0 && prevViewport[2] === canvas.width && prevViewport[3] === canvas.height
-          }
-          canvas.width = width;
-          canvas.height = height;
-          if (autoResizeViewport) {
-            canvas.GLctxObject.GLctx.viewport(0, 0, width, height)
-          }
-        } else if (canvas.canvasSharedPtr) {
-          var targetThread = GROWABLE_HEAP_I32()[canvas.canvasSharedPtr + 8 >> 2];
-          _emscripten_set_offscreencanvas_size_on_target_thread(targetThread, target, width, height);
-          return 1
-        } else {
-          return -4
-        }
-        return 0
-      }
-
-      function _emscripten_set_canvas_element_size_main_thread(target, width, height) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(84, 1, target, width, height);
-        return _emscripten_set_canvas_element_size_calling_thread(target, width, height)
+        HEAP32[width >> 2] = canvas.width;
+        HEAP32[height >> 2] = canvas.height
       }
 
       function _emscripten_set_canvas_element_size(target, width, height) {
-        var canvas = findCanvasEventTarget(target);
-        if (canvas) {
-          return _emscripten_set_canvas_element_size_calling_thread(target, width, height)
-        } else {
-          return _emscripten_set_canvas_element_size_main_thread(target, width, height)
-        }
+        var canvas = Browser.findTarget(target);
+        if (!canvas) return -4;
+        canvas.width = width;
+        canvas.height = height;
+        return 0
       }
 
-      function __set_canvas_element_size(target, width, height) {
-        if (!target.controlTransferredOffscreen) {
-          target.width = width;
-          target.height = height
-        } else {
-          var stackTop = stackSave();
-          var targetInt = stackAlloc(target.id.length + 1);
-          stringToUTF8(target.id, targetInt, target.id.length + 1);
-          _emscripten_set_canvas_element_size(targetInt, width, height);
-          stackRestore(stackTop)
-        }
-      }
 
-      function __registerRestoreOldStyle(canvas) {
-        var canvasSize = __get_canvas_element_size(canvas);
-        var oldWidth = canvasSize[0];
-        var oldHeight = canvasSize[1];
-        var oldCssWidth = canvas.style.width;
-        var oldCssHeight = canvas.style.height;
-        var oldBackgroundColor = canvas.style.backgroundColor;
-        var oldDocumentBackgroundColor = document.body.style.backgroundColor;
-        var oldPaddingLeft = canvas.style.paddingLeft;
-        var oldPaddingRight = canvas.style.paddingRight;
-        var oldPaddingTop = canvas.style.paddingTop;
-        var oldPaddingBottom = canvas.style.paddingBottom;
-        var oldMarginLeft = canvas.style.marginLeft;
-        var oldMarginRight = canvas.style.marginRight;
-        var oldMarginTop = canvas.style.marginTop;
-        var oldMarginBottom = canvas.style.marginBottom;
-        var oldDocumentBodyMargin = document.body.style.margin;
-        var oldDocumentOverflow = document.documentElement.style.overflow;
-        var oldDocumentScroll = document.body.scroll;
-        var oldImageRendering = canvas.style.imageRendering;
-
-        function restoreOldStyle() {
-          var fullscreenElement = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
-          if (!fullscreenElement) {
-            document.removeEventListener("fullscreenchange", restoreOldStyle);
-            document.removeEventListener("webkitfullscreenchange", restoreOldStyle);
-            __set_canvas_element_size(canvas, oldWidth, oldHeight);
-            canvas.style.width = oldCssWidth;
-            canvas.style.height = oldCssHeight;
-            canvas.style.backgroundColor = oldBackgroundColor;
-            if (!oldDocumentBackgroundColor) document.body.style.backgroundColor = "white";
-            document.body.style.backgroundColor = oldDocumentBackgroundColor;
-            canvas.style.paddingLeft = oldPaddingLeft;
-            canvas.style.paddingRight = oldPaddingRight;
-            canvas.style.paddingTop = oldPaddingTop;
-            canvas.style.paddingBottom = oldPaddingBottom;
-            canvas.style.marginLeft = oldMarginLeft;
-            canvas.style.marginRight = oldMarginRight;
-            canvas.style.marginTop = oldMarginTop;
-            canvas.style.marginBottom = oldMarginBottom;
-            document.body.style.margin = oldDocumentBodyMargin;
-            document.documentElement.style.overflow = oldDocumentOverflow;
-            document.body.scroll = oldDocumentScroll;
-            canvas.style.imageRendering = oldImageRendering;
-            if (canvas.GLctxObject) canvas.GLctxObject.GLctx.viewport(0, 0, oldWidth, oldHeight);
-            if (__currentFullscreenStrategy.canvasResizedCallback) {
-              if (__currentFullscreenStrategy.canvasResizedCallbackTargetThread) JSEvents.queueEventHandlerOnThread_iiii(__currentFullscreenStrategy.canvasResizedCallbackTargetThread, __currentFullscreenStrategy.canvasResizedCallback, 37, 0, __currentFullscreenStrategy.canvasResizedCallbackUserData);
-              else dynCall_iiii(__currentFullscreenStrategy.canvasResizedCallback, 37, 0, __currentFullscreenStrategy.canvasResizedCallbackUserData)
-            }
-          }
-        }
-        document.addEventListener("fullscreenchange", restoreOldStyle);
-        document.addEventListener("webkitfullscreenchange", restoreOldStyle);
-        return restoreOldStyle
-      }
-
-      function __setLetterbox(element, topBottom, leftRight) {
-        element.style.paddingLeft = element.style.paddingRight = leftRight + "px";
-        element.style.paddingTop = element.style.paddingBottom = topBottom + "px"
-      }
-
-      function __getBoundingClientRect(e) {
-        return specialHTMLTargets.indexOf(e) < 0 ? e.getBoundingClientRect() : {
-          "left": 0,
-          "top": 0
-        }
-      }
-
-      function _JSEvents_resizeCanvasForFullscreen(target, strategy) {
-        var restoreOldStyle = __registerRestoreOldStyle(target);
-        var cssWidth = strategy.softFullscreen ? innerWidth : screen.width;
-        var cssHeight = strategy.softFullscreen ? innerHeight : screen.height;
-        var rect = __getBoundingClientRect(target);
-        var windowedCssWidth = rect.width;
-        var windowedCssHeight = rect.height;
-        var canvasSize = __get_canvas_element_size(target);
-        var windowedRttWidth = canvasSize[0];
-        var windowedRttHeight = canvasSize[1];
-        if (strategy.scaleMode == 3) {
-          __setLetterbox(target, (cssHeight - windowedCssHeight) / 2, (cssWidth - windowedCssWidth) / 2);
-          cssWidth = windowedCssWidth;
-          cssHeight = windowedCssHeight
-        } else if (strategy.scaleMode == 2) {
-          if (cssWidth * windowedRttHeight < windowedRttWidth * cssHeight) {
-            var desiredCssHeight = windowedRttHeight * cssWidth / windowedRttWidth;
-            __setLetterbox(target, (cssHeight - desiredCssHeight) / 2, 0);
-            cssHeight = desiredCssHeight
-          } else {
-            var desiredCssWidth = windowedRttWidth * cssHeight / windowedRttHeight;
-            __setLetterbox(target, 0, (cssWidth - desiredCssWidth) / 2);
-            cssWidth = desiredCssWidth
-          }
-        }
-        if (!target.style.backgroundColor) target.style.backgroundColor = "black";
-        if (!document.body.style.backgroundColor) document.body.style.backgroundColor = "black";
-        target.style.width = cssWidth + "px";
-        target.style.height = cssHeight + "px";
-        if (strategy.filteringMode == 1) {
-          target.style.imageRendering = "optimizeSpeed";
-          target.style.imageRendering = "-moz-crisp-edges";
-          target.style.imageRendering = "-o-crisp-edges";
-          target.style.imageRendering = "-webkit-optimize-contrast";
-          target.style.imageRendering = "optimize-contrast";
-          target.style.imageRendering = "crisp-edges";
-          target.style.imageRendering = "pixelated"
-        }
-        var dpiScale = strategy.canvasResolutionScaleMode == 2 ? devicePixelRatio : 1;
-        if (strategy.canvasResolutionScaleMode != 0) {
-          var newWidth = cssWidth * dpiScale | 0;
-          var newHeight = cssHeight * dpiScale | 0;
-          __set_canvas_element_size(target, newWidth, newHeight);
-          if (target.GLctxObject) target.GLctxObject.GLctx.viewport(0, 0, newWidth, newHeight)
-        }
-        return restoreOldStyle
-      }
-
+      // TODO: requests full screen mode explicitly
       function _JSEvents_requestFullscreen(target, strategy) {
-        if (strategy.scaleMode != 0 || strategy.canvasResolutionScaleMode != 0) {
-          _JSEvents_resizeCanvasForFullscreen(target, strategy)
-        }
-        if (target.requestFullscreen) {
-          target.requestFullscreen()
-        } else if (target.webkitRequestFullscreen) {
-          target.webkitRequestFullscreen(Element.ALLOW_KEYBOARD_INPUT)
-        } else {
-          return JSEvents.fullscreenEnabled() ? -3 : -1
-        }
-        __currentFullscreenStrategy = strategy;
-        if (strategy.canvasResizedCallback) {
-          if (strategy.canvasResizedCallbackTargetThread) JSEvents.queueEventHandlerOnThread_iiii(strategy.canvasResizedCallbackTargetThread, strategy.canvasResizedCallback, 37, 0, strategy.canvasResizedCallbackUserData);
-          else dynCall_iiii(strategy.canvasResizedCallback, 37, 0, strategy.canvasResizedCallbackUserData)
+        if (strategy.scaleMode != 0 || strategy.canvasResolutionScaleMode != 0)
+          Browser.resizeForFullscreen(target, strategy)
+        if (!Browser.requestFullscreen(target, strategy)) {
+          var fullscreen = Browser.isFullscreenEnabled();
+          return (fullscreen) ? -3 : -1;
         }
         return 0
       }
 
       function _emscripten_exit_fullscreen() {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(85, 1);
-        if (!JSEvents.fullscreenEnabled()) return -1;
         JSEvents.removeDeferredCalls(_JSEvents_requestFullscreen);
-        var d = specialHTMLTargets[1];
-        if (d.exitFullscreen) {
-          d.fullscreenElement && d.exitFullscreen()
-        } else if (d.webkitExitFullscreen) {
-          d.webkitFullscreenElement && d.webkitExitFullscreen()
-        } else {
-          return -1
-        }
-        return 0
+        if (!Browser.exitFullscreen())
+          return -1;
+        return 0;
       }
 
       function __requestPointerLock(target) {
@@ -10690,7 +9093,6 @@ var Love = (function() {
       }
 
       function _emscripten_exit_pointerlock() {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(86, 1);
         JSEvents.removeDeferredCalls(__requestPointerLock);
         if (document.exitPointerLock) {
           document.exitPointerLock()
@@ -10702,38 +9104,11 @@ var Love = (function() {
         return 0
       }
 
-      function _emscripten_futex_wait(addr, val, timeout) {
-        if (addr <= 0 || addr > GROWABLE_HEAP_I8().length || addr & 3 != 0) return -28;
-        if (ENVIRONMENT_IS_WORKER) {
-          var ret = Atomics.wait(GROWABLE_HEAP_I32(), addr >> 2, val, timeout);
-          if (ret === "timed-out") return -73;
-          if (ret === "not-equal") return -6;
-          if (ret === "ok") return 0;
-          throw "Atomics.wait returned an unexpected value " + ret
-        } else {
-          var loadedVal = Atomics.load(GROWABLE_HEAP_I32(), addr >> 2);
-          if (val != loadedVal) return -6;
-          var tNow = performance.now();
-          var tEnd = tNow + timeout;
-          Atomics.store(GROWABLE_HEAP_I32(), __main_thread_futex_wait_address >> 2, addr);
-          var ourWaitAddress = addr;
-          while (addr == ourWaitAddress) {
-            tNow = performance.now();
-            if (tNow > tEnd) {
-              return -73
-            }
-            _emscripten_main_thread_process_queued_calls();
-            addr = Atomics.load(GROWABLE_HEAP_I32(), __main_thread_futex_wait_address >> 2)
-          }
-          return 0
-        }
-      }
-
       function __fillBatteryEventData(eventStruct, e) {
-        GROWABLE_HEAP_F64()[eventStruct >> 3] = e.chargingTime;
-        GROWABLE_HEAP_F64()[eventStruct + 8 >> 3] = e.dischargingTime;
-        GROWABLE_HEAP_F64()[eventStruct + 16 >> 3] = e.level;
-        GROWABLE_HEAP_I32()[eventStruct + 24 >> 2] = e.charging
+        HEAPF64[eventStruct >> 3] = e.chargingTime;
+        HEAPF64[eventStruct + 8 >> 3] = e.dischargingTime;
+        HEAPF64[eventStruct + 16 >> 3] = e.level;
+        HEAP32[eventStruct + 24 >> 2] = e.charging
       }
 
       function __battery() {
@@ -10741,56 +9116,52 @@ var Love = (function() {
       }
 
       function _emscripten_get_battery_status(batteryState) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(87, 1, batteryState);
         if (!__battery()) return -1;
         __fillBatteryEventData(batteryState, __battery());
         return 0
       }
 
       function _emscripten_get_device_pixel_ratio() {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(88, 1);
         return typeof devicePixelRatio === "number" && devicePixelRatio || 1
       }
 
       function _emscripten_get_element_css_size(target, width, height) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(89, 1, target, width, height);
-        target = findEventTarget(target);
+        target = Browser.findTarget(target);
         if (!target) return -4;
-        var rect = __getBoundingClientRect(target);
-        GROWABLE_HEAP_F64()[width >> 3] = rect.width;
-        GROWABLE_HEAP_F64()[height >> 3] = rect.height;
+        var rect = Browser.getBoundingClientRect(target);
+        HEAPF64[width >> 3] = rect.width;
+        HEAPF64[height >> 3] = rect.height;
         return 0
       }
 
       function __fillGamepadEventData(eventStruct, e) {
-        GROWABLE_HEAP_F64()[eventStruct >> 3] = e.timestamp;
+        HEAPF64[eventStruct >> 3] = e.timestamp;
         for (var i = 0; i < e.axes.length; ++i) {
-          GROWABLE_HEAP_F64()[eventStruct + i * 8 + 16 >> 3] = e.axes[i]
+          HEAPF64[eventStruct + i * 8 + 16 >> 3] = e.axes[i]
         }
         for (var i = 0; i < e.buttons.length; ++i) {
           if (typeof e.buttons[i] === "object") {
-            GROWABLE_HEAP_F64()[eventStruct + i * 8 + 528 >> 3] = e.buttons[i].value
+            HEAPF64[eventStruct + i * 8 + 528 >> 3] = e.buttons[i].value
           } else {
-            GROWABLE_HEAP_F64()[eventStruct + i * 8 + 528 >> 3] = e.buttons[i]
+            HEAPF64[eventStruct + i * 8 + 528 >> 3] = e.buttons[i]
           }
         }
         for (var i = 0; i < e.buttons.length; ++i) {
           if (typeof e.buttons[i] === "object") {
-            GROWABLE_HEAP_I32()[eventStruct + i * 4 + 1040 >> 2] = e.buttons[i].pressed
+            HEAP32[eventStruct + i * 4 + 1040 >> 2] = e.buttons[i].pressed
           } else {
-            GROWABLE_HEAP_I32()[eventStruct + i * 4 + 1040 >> 2] = e.buttons[i] == 1
+            HEAP32[eventStruct + i * 4 + 1040 >> 2] = e.buttons[i] == 1
           }
         }
-        GROWABLE_HEAP_I32()[eventStruct + 1296 >> 2] = e.connected;
-        GROWABLE_HEAP_I32()[eventStruct + 1300 >> 2] = e.index;
-        GROWABLE_HEAP_I32()[eventStruct + 8 >> 2] = e.axes.length;
-        GROWABLE_HEAP_I32()[eventStruct + 12 >> 2] = e.buttons.length;
+        HEAP32[eventStruct + 1296 >> 2] = e.connected;
+        HEAP32[eventStruct + 1300 >> 2] = e.index;
+        HEAP32[eventStruct + 8 >> 2] = e.axes.length;
+        HEAP32[eventStruct + 12 >> 2] = e.buttons.length;
         stringToUTF8(e.id, eventStruct + 1304, 64);
         stringToUTF8(e.mapping, eventStruct + 1368, 64)
       }
 
       function _emscripten_get_gamepad_status(index, gamepadState) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(90, 1, index, gamepadState);
         if (index < 0 || index >= JSEvents.lastGamepadState.length) return -5;
         if (!JSEvents.lastGamepadState[index]) return -7;
         __fillGamepadEventData(gamepadState, JSEvents.lastGamepadState[index]);
@@ -10798,12 +9169,11 @@ var Love = (function() {
       }
 
       function _emscripten_get_num_gamepads() {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(91, 1);
         return JSEvents.lastGamepadState.length
       }
 
       function _emscripten_get_sbrk_ptr() {
-        return 1919936
+        return 1917216
       }
 
       function _emscripten_glActiveTexture(x0) {
@@ -10870,11 +9240,11 @@ var Love = (function() {
       }
 
       function _emscripten_glBufferData(target, size, data, usage) {
-        GLctx.bufferData(target, data ? GROWABLE_HEAP_U8().subarray(data, data + size) : size, usage)
+        GLctx.bufferData(target, data ? HEAPU8.subarray(data, data + size) : size, usage)
       }
 
       function _emscripten_glBufferSubData(target, offset, size, data) {
-        GLctx.bufferSubData(target, offset, GROWABLE_HEAP_U8().subarray(data, data + size))
+        GLctx.bufferSubData(target, offset, HEAPU8.subarray(data, data + size))
       }
 
       function _emscripten_glCheckFramebufferStatus(x0) {
@@ -10906,11 +9276,11 @@ var Love = (function() {
       }
 
       function _emscripten_glCompressedTexImage2D(target, level, internalFormat, width, height, border, imageSize, data) {
-        GLctx["compressedTexImage2D"](target, level, internalFormat, width, height, border, data ? GROWABLE_HEAP_U8().subarray(data, data + imageSize) : null)
+        GLctx["compressedTexImage2D"](target, level, internalFormat, width, height, border, data ? HEAPU8.subarray(data, data + imageSize) : null)
       }
 
       function _emscripten_glCompressedTexSubImage2D(target, level, xoffset, yoffset, width, height, format, imageSize, data) {
-        GLctx["compressedTexSubImage2D"](target, level, xoffset, yoffset, width, height, format, data ? GROWABLE_HEAP_U8().subarray(data, data + imageSize) : null)
+        GLctx["compressedTexSubImage2D"](target, level, xoffset, yoffset, width, height, format, data ? HEAPU8.subarray(data, data + imageSize) : null)
       }
 
       function _emscripten_glCopyTexImage2D(x0, x1, x2, x3, x4, x5, x6, x7) {
@@ -10941,7 +9311,7 @@ var Love = (function() {
 
       function _emscripten_glDeleteBuffers(n, buffers) {
         for (var i = 0; i < n; i++) {
-          var id = GROWABLE_HEAP_I32()[buffers + i * 4 >> 2];
+          var id = HEAP32[buffers + i * 4 >> 2];
           var buffer = GL.buffers[id];
           if (!buffer) continue;
           GLctx.deleteBuffer(buffer);
@@ -10954,7 +9324,7 @@ var Love = (function() {
 
       function _emscripten_glDeleteFramebuffers(n, framebuffers) {
         for (var i = 0; i < n; ++i) {
-          var id = GROWABLE_HEAP_I32()[framebuffers + i * 4 >> 2];
+          var id = HEAP32[framebuffers + i * 4 >> 2];
           var framebuffer = GL.framebuffers[id];
           if (!framebuffer) continue;
           GLctx.deleteFramebuffer(framebuffer);
@@ -10978,7 +9348,7 @@ var Love = (function() {
 
       function _emscripten_glDeleteQueriesEXT(n, ids) {
         for (var i = 0; i < n; i++) {
-          var id = GROWABLE_HEAP_I32()[ids + i * 4 >> 2];
+          var id = HEAP32[ids + i * 4 >> 2];
           var query = GL.timerQueriesEXT[id];
           if (!query) continue;
           GLctx.disjointTimerQueryExt["deleteQueryEXT"](query);
@@ -10988,7 +9358,7 @@ var Love = (function() {
 
       function _emscripten_glDeleteRenderbuffers(n, renderbuffers) {
         for (var i = 0; i < n; i++) {
-          var id = GROWABLE_HEAP_I32()[renderbuffers + i * 4 >> 2];
+          var id = HEAP32[renderbuffers + i * 4 >> 2];
           var renderbuffer = GL.renderbuffers[id];
           if (!renderbuffer) continue;
           GLctx.deleteRenderbuffer(renderbuffer);
@@ -11010,7 +9380,7 @@ var Love = (function() {
 
       function _emscripten_glDeleteTextures(n, textures) {
         for (var i = 0; i < n; i++) {
-          var id = GROWABLE_HEAP_I32()[textures + i * 4 >> 2];
+          var id = HEAP32[textures + i * 4 >> 2];
           var texture = GL.textures[id];
           if (!texture) continue;
           GLctx.deleteTexture(texture);
@@ -11021,7 +9391,7 @@ var Love = (function() {
 
       function _emscripten_glDeleteVertexArraysOES(n, vaos) {
         for (var i = 0; i < n; i++) {
-          var id = GROWABLE_HEAP_I32()[vaos + i * 4 >> 2];
+          var id = HEAP32[vaos + i * 4 >> 2];
           GLctx["deleteVertexArray"](GL.vaos[id]);
           GL.vaos[id] = null
         }
@@ -11067,7 +9437,7 @@ var Love = (function() {
       function _emscripten_glDrawBuffersWEBGL(n, bufs) {
         var bufArray = tempFixedLengthArray[n];
         for (var i = 0; i < n; i++) {
-          bufArray[i] = GROWABLE_HEAP_I32()[bufs + i * 4 >> 2]
+          bufArray[i] = HEAP32[bufs + i * 4 >> 2]
         }
         GLctx["drawBuffers"](bufArray)
       }
@@ -11078,7 +9448,7 @@ var Love = (function() {
           var size = GL.calcBufLength(1, type, 0, count);
           buf = GL.getTempIndexBuffer(size);
           GLctx.bindBuffer(34963, buf);
-          GLctx.bufferSubData(34963, 0, GROWABLE_HEAP_U8().subarray(indices, indices + size));
+          GLctx.bufferSubData(34963, 0, HEAPU8.subarray(indices, indices + size));
           indices = 0
         }
         GL.preDrawHandleClientVertexAttribBindings(count);
@@ -11137,7 +9507,7 @@ var Love = (function() {
           } else {
             GL.recordError(1282)
           }
-          GROWABLE_HEAP_I32()[buffers + i * 4 >> 2] = id
+          HEAP32[buffers + i * 4 >> 2] = id
         }
       }
 
@@ -11154,13 +9524,13 @@ var Love = (function() {
           var query = GLctx.disjointTimerQueryExt["createQueryEXT"]();
           if (!query) {
             GL.recordError(1282);
-            while (i < n) GROWABLE_HEAP_I32()[ids + i++ * 4 >> 2] = 0;
+            while (i < n) HEAP32[ids + i++ * 4 >> 2] = 0;
             return
           }
           var id = GL.getNewId(GL.timerQueriesEXT);
           query.name = id;
           GL.timerQueriesEXT[id] = query;
-          GROWABLE_HEAP_I32()[ids + i * 4 >> 2] = id
+          HEAP32[ids + i * 4 >> 2] = id
         }
       }
 
@@ -11185,9 +9555,9 @@ var Love = (function() {
         var info = GLctx[funcName](program, index);
         if (info) {
           var numBytesWrittenExclNull = name && stringToUTF8(info.name, name, bufSize);
-          if (length) GROWABLE_HEAP_I32()[length >> 2] = numBytesWrittenExclNull;
-          if (size) GROWABLE_HEAP_I32()[size >> 2] = info.size;
-          if (type) GROWABLE_HEAP_I32()[type >> 2] = info.type
+          if (length) HEAP32[length >> 2] = numBytesWrittenExclNull;
+          if (size) HEAP32[size >> 2] = info.size;
+          if (type) HEAP32[type >> 2] = info.type
         }
       }
 
@@ -11205,10 +9575,10 @@ var Love = (function() {
         if (len > maxCount) {
           len = maxCount
         }
-        GROWABLE_HEAP_I32()[count >> 2] = len;
+        HEAP32[count >> 2] = len;
         for (var i = 0; i < len; ++i) {
           var id = GL.shaders.indexOf(result[i]);
-          GROWABLE_HEAP_I32()[shaders + i * 4 >> 2] = id
+          HEAP32[shaders + i * 4 >> 2] = id
         }
       }
 
@@ -11217,8 +9587,8 @@ var Love = (function() {
       }
 
       function writeI53ToI64(ptr, num) {
-        GROWABLE_HEAP_U32()[ptr >> 2] = num;
-        GROWABLE_HEAP_U32()[ptr + 4 >> 2] = (num - GROWABLE_HEAP_U32()[ptr >> 2]) / 4294967296
+        HEAPU32[ptr >> 2] = num;
+        HEAPU32[ptr + 4 >> 2] = (num - HEAPU32[ptr >> 2]) / 4294967296
       }
 
       function emscriptenWebGLGet(name_, p, type) {
@@ -11279,13 +9649,13 @@ var Love = (function() {
                 for (var i = 0; i < result.length; ++i) {
                   switch (type) {
                     case 0:
-                      GROWABLE_HEAP_I32()[p + i * 4 >> 2] = result[i];
+                      HEAP32[p + i * 4 >> 2] = result[i];
                       break;
                     case 2:
-                      GROWABLE_HEAP_F32()[p + i * 4 >> 2] = result[i];
+                      HEAPF32[p + i * 4 >> 2] = result[i];
                       break;
                     case 4:
-                      GROWABLE_HEAP_I8()[p + i >> 0] = result[i] ? 1 : 0;
+                      HEAP8[p + i >> 0] = result[i] ? 1 : 0;
                       break
                   }
                 }
@@ -11295,14 +9665,14 @@ var Love = (function() {
                   ret = result.name | 0
                 } catch (e) {
                   GL.recordError(1280);
-                  err("GL_INVALID_ENUM in glGet" + type + "v: Unknown object returned from WebGL getParameter(" + name_ + ")! (error: " + e + ")");
+                  Module.warn("GL_INVALID_ENUM in glGet" + type + "v: Unknown object returned from WebGL getParameter(" + name_ + ")! (error: " + e + ")");
                   return
                 }
               }
               break;
             default:
               GL.recordError(1280);
-              err("GL_INVALID_ENUM in glGet" + type + "v: Native code calling glGet" + type + "v(" + name_ + ") and it returns " + result + " of type " + typeof result + "!");
+              Module.warn("GL_INVALID_ENUM in glGet" + type + "v: Native code calling glGet" + type + "v(" + name_ + ") and it returns " + result + " of type " + typeof result + "!");
               return
           }
         }
@@ -11311,13 +9681,13 @@ var Love = (function() {
             writeI53ToI64(p, ret);
             break;
           case 0:
-            GROWABLE_HEAP_I32()[p >> 2] = ret;
+            HEAP32[p >> 2] = ret;
             break;
           case 2:
-            GROWABLE_HEAP_F32()[p >> 2] = ret;
+            HEAPF32[p >> 2] = ret;
             break;
           case 4:
-            GROWABLE_HEAP_I8()[p >> 0] = ret ? 1 : 0;
+            HEAP8[p >> 0] = ret ? 1 : 0;
             break
         }
       }
@@ -11331,7 +9701,7 @@ var Love = (function() {
           GL.recordError(1281);
           return
         }
-        GROWABLE_HEAP_I32()[data >> 2] = GLctx.getBufferParameter(target, value)
+        HEAP32[data >> 2] = GLctx.getBufferParameter(target, value)
       }
 
       function _emscripten_glGetError() {
@@ -11349,7 +9719,7 @@ var Love = (function() {
         if (result instanceof WebGLRenderbuffer || result instanceof WebGLTexture) {
           result = result.name | 0
         }
-        GROWABLE_HEAP_I32()[params >> 2] = result
+        HEAP32[params >> 2] = result
       }
 
       function _emscripten_glGetIntegerv(name_, p) {
@@ -11360,7 +9730,7 @@ var Love = (function() {
         var log = GLctx.getProgramInfoLog(GL.programs[program]);
         if (log === null) log = "(unknown error)";
         var numBytesWrittenExclNull = maxLength > 0 && infoLog ? stringToUTF8(log, infoLog, maxLength) : 0;
-        if (length) GROWABLE_HEAP_I32()[length >> 2] = numBytesWrittenExclNull
+        if (length) HEAP32[length >> 2] = numBytesWrittenExclNull
       }
 
       function _emscripten_glGetProgramiv(program, pname, p) {
@@ -11380,9 +9750,9 @@ var Love = (function() {
         if (pname == 35716) {
           var log = GLctx.getProgramInfoLog(GL.programs[program]);
           if (log === null) log = "(unknown error)";
-          GROWABLE_HEAP_I32()[p >> 2] = log.length + 1
+          HEAP32[p >> 2] = log.length + 1
         } else if (pname == 35719) {
-          GROWABLE_HEAP_I32()[p >> 2] = ptable.maxUniformLength
+          HEAP32[p >> 2] = ptable.maxUniformLength
         } else if (pname == 35722) {
           if (ptable.maxAttributeLength == -1) {
             program = GL.programs[program];
@@ -11393,7 +9763,7 @@ var Love = (function() {
               ptable.maxAttributeLength = Math.max(ptable.maxAttributeLength, activeAttrib.name.length + 1)
             }
           }
-          GROWABLE_HEAP_I32()[p >> 2] = ptable.maxAttributeLength
+          HEAP32[p >> 2] = ptable.maxAttributeLength
         } else if (pname == 35381) {
           if (ptable.maxUniformBlockNameLength == -1) {
             program = GL.programs[program];
@@ -11404,9 +9774,9 @@ var Love = (function() {
               ptable.maxUniformBlockNameLength = Math.max(ptable.maxUniformBlockNameLength, activeBlockName.length + 1)
             }
           }
-          GROWABLE_HEAP_I32()[p >> 2] = ptable.maxUniformBlockNameLength
+          HEAP32[p >> 2] = ptable.maxUniformBlockNameLength
         } else {
-          GROWABLE_HEAP_I32()[p >> 2] = GLctx.getProgramParameter(GL.programs[program], pname)
+          HEAP32[p >> 2] = GLctx.getProgramParameter(GL.programs[program], pname)
         }
       }
 
@@ -11439,7 +9809,7 @@ var Love = (function() {
         } else {
           ret = param
         }
-        GROWABLE_HEAP_I32()[params >> 2] = ret
+        HEAP32[params >> 2] = ret
       }
 
       function _emscripten_glGetQueryObjectui64vEXT(id, pname, params) {
@@ -11471,7 +9841,7 @@ var Love = (function() {
         } else {
           ret = param
         }
-        GROWABLE_HEAP_I32()[params >> 2] = ret
+        HEAP32[params >> 2] = ret
       }
 
       function _emscripten_glGetQueryivEXT(target, pname, params) {
@@ -11479,7 +9849,7 @@ var Love = (function() {
           GL.recordError(1281);
           return
         }
-        GROWABLE_HEAP_I32()[params >> 2] = GLctx.disjointTimerQueryExt["getQueryEXT"](target, pname)
+        HEAP32[params >> 2] = GLctx.disjointTimerQueryExt["getQueryEXT"](target, pname)
       }
 
       function _emscripten_glGetRenderbufferParameteriv(target, pname, params) {
@@ -11487,28 +9857,28 @@ var Love = (function() {
           GL.recordError(1281);
           return
         }
-        GROWABLE_HEAP_I32()[params >> 2] = GLctx.getRenderbufferParameter(target, pname)
+        HEAP32[params >> 2] = GLctx.getRenderbufferParameter(target, pname)
       }
 
       function _emscripten_glGetShaderInfoLog(shader, maxLength, length, infoLog) {
         var log = GLctx.getShaderInfoLog(GL.shaders[shader]);
         if (log === null) log = "(unknown error)";
         var numBytesWrittenExclNull = maxLength > 0 && infoLog ? stringToUTF8(log, infoLog, maxLength) : 0;
-        if (length) GROWABLE_HEAP_I32()[length >> 2] = numBytesWrittenExclNull
+        if (length) HEAP32[length >> 2] = numBytesWrittenExclNull
       }
 
       function _emscripten_glGetShaderPrecisionFormat(shaderType, precisionType, range, precision) {
         var result = GLctx.getShaderPrecisionFormat(shaderType, precisionType);
-        GROWABLE_HEAP_I32()[range >> 2] = result.rangeMin;
-        GROWABLE_HEAP_I32()[range + 4 >> 2] = result.rangeMax;
-        GROWABLE_HEAP_I32()[precision >> 2] = result.precision
+        HEAP32[range >> 2] = result.rangeMin;
+        HEAP32[range + 4 >> 2] = result.rangeMax;
+        HEAP32[precision >> 2] = result.precision
       }
 
       function _emscripten_glGetShaderSource(shader, bufSize, length, source) {
         var result = GLctx.getShaderSource(GL.shaders[shader]);
         if (!result) return;
         var numBytesWrittenExclNull = bufSize > 0 && source ? stringToUTF8(result, source, bufSize) : 0;
-        if (length) GROWABLE_HEAP_I32()[length >> 2] = numBytesWrittenExclNull
+        if (length) HEAP32[length >> 2] = numBytesWrittenExclNull
       }
 
       function _emscripten_glGetShaderiv(shader, pname, p) {
@@ -11520,14 +9890,21 @@ var Love = (function() {
           var log = GLctx.getShaderInfoLog(GL.shaders[shader]);
           if (log === null) log = "(unknown error)";
           var logLength = log ? log.length + 1 : 0;
-          GROWABLE_HEAP_I32()[p >> 2] = logLength
+          HEAP32[p >> 2] = logLength
         } else if (pname == 35720) {
           var source = GLctx.getShaderSource(GL.shaders[shader]);
           var sourceLength = source ? source.length + 1 : 0;
-          GROWABLE_HEAP_I32()[p >> 2] = sourceLength
+          HEAP32[p >> 2] = sourceLength
         } else {
-          GROWABLE_HEAP_I32()[p >> 2] = GLctx.getShaderParameter(GL.shaders[shader], pname)
+          HEAP32[p >> 2] = GLctx.getShaderParameter(GL.shaders[shader], pname)
         }
+      }
+
+      function stringToNewUTF8(jsString) {
+        var length = lengthBytesUTF8(jsString) + 1;
+        var cString = _malloc(length);
+        stringToUTF8(jsString, cString, length);
+        return cString
       }
 
       function _emscripten_glGetString(name_) {
@@ -11581,7 +9958,7 @@ var Love = (function() {
           GL.recordError(1281);
           return
         }
-        GROWABLE_HEAP_F32()[params >> 2] = GLctx.getTexParameter(target, pname)
+        HEAPF32[params >> 2] = GLctx.getTexParameter(target, pname)
       }
 
       function _emscripten_glGetTexParameteriv(target, pname, params) {
@@ -11589,7 +9966,7 @@ var Love = (function() {
           GL.recordError(1281);
           return
         }
-        GROWABLE_HEAP_I32()[params >> 2] = GLctx.getTexParameter(target, pname)
+        HEAP32[params >> 2] = GLctx.getTexParameter(target, pname)
       }
 
       function _emscripten_glGetUniformLocation(program, name) {
@@ -11617,20 +9994,20 @@ var Love = (function() {
         if (typeof data == "number" || typeof data == "boolean") {
           switch (type) {
             case 0:
-              GROWABLE_HEAP_I32()[params >> 2] = data;
+              HEAP32[params >> 2] = data;
               break;
             case 2:
-              GROWABLE_HEAP_F32()[params >> 2] = data;
+              HEAPF32[params >> 2] = data;
               break
           }
         } else {
           for (var i = 0; i < data.length; i++) {
             switch (type) {
               case 0:
-                GROWABLE_HEAP_I32()[params + i * 4 >> 2] = data[i];
+                HEAP32[params + i * 4 >> 2] = data[i];
                 break;
               case 2:
-                GROWABLE_HEAP_F32()[params + i * 4 >> 2] = data[i];
+                HEAPF32[params + i * 4 >> 2] = data[i];
                 break
             }
           }
@@ -11651,9 +10028,9 @@ var Love = (function() {
           return
         }
         if (GL.currentContext.clientBuffers[index].enabled) {
-          err("glGetVertexAttribPointer on client-side array: not supported, bad data returned")
+          Module.warn("glGetVertexAttribPointer on client-side array: not supported, bad data returned")
         }
-        GROWABLE_HEAP_I32()[pointer >> 2] = GLctx.getVertexAttribOffset(index, pname)
+        HEAP32[pointer >> 2] = GLctx.getVertexAttribOffset(index, pname)
       }
 
       function emscriptenWebGLGetVertexAttrib(index, pname, params, type) {
@@ -11662,34 +10039,34 @@ var Love = (function() {
           return
         }
         if (GL.currentContext.clientBuffers[index].enabled) {
-          err("glGetVertexAttrib*v on client-side array: not supported, bad data returned")
+          Module.warn("glGetVertexAttrib*v on client-side array: not supported, bad data returned")
         }
         var data = GLctx.getVertexAttrib(index, pname);
         if (pname == 34975) {
-          GROWABLE_HEAP_I32()[params >> 2] = data && data["name"]
+          HEAP32[params >> 2] = data && data["name"]
         } else if (typeof data == "number" || typeof data == "boolean") {
           switch (type) {
             case 0:
-              GROWABLE_HEAP_I32()[params >> 2] = data;
+              HEAP32[params >> 2] = data;
               break;
             case 2:
-              GROWABLE_HEAP_F32()[params >> 2] = data;
+              HEAPF32[params >> 2] = data;
               break;
             case 5:
-              GROWABLE_HEAP_I32()[params >> 2] = Math.fround(data);
+              HEAP32[params >> 2] = Math.fround(data);
               break
           }
         } else {
           for (var i = 0; i < data.length; i++) {
             switch (type) {
               case 0:
-                GROWABLE_HEAP_I32()[params + i * 4 >> 2] = data[i];
+                HEAP32[params + i * 4 >> 2] = data[i];
                 break;
               case 2:
-                GROWABLE_HEAP_F32()[params + i * 4 >> 2] = data[i];
+                HEAPF32[params + i * 4 >> 2] = data[i];
                 break;
               case 5:
-                GROWABLE_HEAP_I32()[params + i * 4 >> 2] = Math.fround(data[i]);
+                HEAP32[params + i * 4 >> 2] = Math.fround(data[i]);
                 break
             }
           }
@@ -11806,11 +10183,11 @@ var Love = (function() {
 
       function heapObjectForWebGLType(type) {
         type -= 5120;
-        if (type == 1) return GROWABLE_HEAP_U8();
-        if (type == 4) return GROWABLE_HEAP_I32();
-        if (type == 6) return GROWABLE_HEAP_F32();
-        if (type == 5 || type == 28922) return GROWABLE_HEAP_U32();
-        return GROWABLE_HEAP_U16()
+        if (type == 1) return HEAPU8;
+        if (type == 4) return HEAP32;
+        if (type == 6) return HEAPF32;
+        if (type == 5 || type == 28922) return HEAPU32;
+        return HEAPU16
       }
 
       function heapAccessShiftForWebGLHeap(heap) {
@@ -11891,7 +10268,7 @@ var Love = (function() {
       }
 
       function _emscripten_glTexParameterfv(target, pname, params) {
-        var param = GROWABLE_HEAP_F32()[params >> 2];
+        var param = HEAPF32[params >> 2];
         GLctx.texParameterf(target, pname, param)
       }
 
@@ -11900,7 +10277,7 @@ var Love = (function() {
       }
 
       function _emscripten_glTexParameteriv(target, pname, params) {
-        var param = GROWABLE_HEAP_I32()[params >> 2];
+        var param = HEAP32[params >> 2];
         GLctx.texParameteri(target, pname, param)
       }
 
@@ -11919,10 +10296,10 @@ var Love = (function() {
         if (count <= 288) {
           var view = miniTempWebGLFloatBuffers[count - 1];
           for (var i = 0; i < count; ++i) {
-            view[i] = GROWABLE_HEAP_F32()[value + 4 * i >> 2]
+            view[i] = HEAPF32[value + 4 * i >> 2]
           }
         } else {
-          var view = GROWABLE_HEAP_F32().subarray(value >> 2, value + count * 4 >> 2)
+          var view = HEAPF32.subarray(value >> 2, value + count * 4 >> 2)
         }
         GLctx.uniform1fv(GL.uniforms[location], view)
       }
@@ -11936,10 +10313,10 @@ var Love = (function() {
         if (count <= 288) {
           var view = __miniTempWebGLIntBuffers[count - 1];
           for (var i = 0; i < count; ++i) {
-            view[i] = GROWABLE_HEAP_I32()[value + 4 * i >> 2]
+            view[i] = HEAP32[value + 4 * i >> 2]
           }
         } else {
-          var view = GROWABLE_HEAP_I32().subarray(value >> 2, value + count * 4 >> 2)
+          var view = HEAP32.subarray(value >> 2, value + count * 4 >> 2)
         }
         GLctx.uniform1iv(GL.uniforms[location], view)
       }
@@ -11952,11 +10329,11 @@ var Love = (function() {
         if (count <= 144) {
           var view = miniTempWebGLFloatBuffers[2 * count - 1];
           for (var i = 0; i < 2 * count; i += 2) {
-            view[i] = GROWABLE_HEAP_F32()[value + 4 * i >> 2];
-            view[i + 1] = GROWABLE_HEAP_F32()[value + (4 * i + 4) >> 2]
+            view[i] = HEAPF32[value + 4 * i >> 2];
+            view[i + 1] = HEAPF32[value + (4 * i + 4) >> 2]
           }
         } else {
-          var view = GROWABLE_HEAP_F32().subarray(value >> 2, value + count * 8 >> 2)
+          var view = HEAPF32.subarray(value >> 2, value + count * 8 >> 2)
         }
         GLctx.uniform2fv(GL.uniforms[location], view)
       }
@@ -11969,11 +10346,11 @@ var Love = (function() {
         if (count <= 144) {
           var view = __miniTempWebGLIntBuffers[2 * count - 1];
           for (var i = 0; i < 2 * count; i += 2) {
-            view[i] = GROWABLE_HEAP_I32()[value + 4 * i >> 2];
-            view[i + 1] = GROWABLE_HEAP_I32()[value + (4 * i + 4) >> 2]
+            view[i] = HEAP32[value + 4 * i >> 2];
+            view[i + 1] = HEAP32[value + (4 * i + 4) >> 2]
           }
         } else {
-          var view = GROWABLE_HEAP_I32().subarray(value >> 2, value + count * 8 >> 2)
+          var view = HEAP32.subarray(value >> 2, value + count * 8 >> 2)
         }
         GLctx.uniform2iv(GL.uniforms[location], view)
       }
@@ -11986,12 +10363,12 @@ var Love = (function() {
         if (count <= 96) {
           var view = miniTempWebGLFloatBuffers[3 * count - 1];
           for (var i = 0; i < 3 * count; i += 3) {
-            view[i] = GROWABLE_HEAP_F32()[value + 4 * i >> 2];
-            view[i + 1] = GROWABLE_HEAP_F32()[value + (4 * i + 4) >> 2];
-            view[i + 2] = GROWABLE_HEAP_F32()[value + (4 * i + 8) >> 2]
+            view[i] = HEAPF32[value + 4 * i >> 2];
+            view[i + 1] = HEAPF32[value + (4 * i + 4) >> 2];
+            view[i + 2] = HEAPF32[value + (4 * i + 8) >> 2]
           }
         } else {
-          var view = GROWABLE_HEAP_F32().subarray(value >> 2, value + count * 12 >> 2)
+          var view = HEAPF32.subarray(value >> 2, value + count * 12 >> 2)
         }
         GLctx.uniform3fv(GL.uniforms[location], view)
       }
@@ -12004,12 +10381,12 @@ var Love = (function() {
         if (count <= 96) {
           var view = __miniTempWebGLIntBuffers[3 * count - 1];
           for (var i = 0; i < 3 * count; i += 3) {
-            view[i] = GROWABLE_HEAP_I32()[value + 4 * i >> 2];
-            view[i + 1] = GROWABLE_HEAP_I32()[value + (4 * i + 4) >> 2];
-            view[i + 2] = GROWABLE_HEAP_I32()[value + (4 * i + 8) >> 2]
+            view[i] = HEAP32[value + 4 * i >> 2];
+            view[i + 1] = HEAP32[value + (4 * i + 4) >> 2];
+            view[i + 2] = HEAP32[value + (4 * i + 8) >> 2]
           }
         } else {
-          var view = GROWABLE_HEAP_I32().subarray(value >> 2, value + count * 12 >> 2)
+          var view = HEAP32.subarray(value >> 2, value + count * 12 >> 2)
         }
         GLctx.uniform3iv(GL.uniforms[location], view)
       }
@@ -12021,7 +10398,7 @@ var Love = (function() {
       function _emscripten_glUniform4fv(location, count, value) {
         if (count <= 72) {
           var view = miniTempWebGLFloatBuffers[4 * count - 1];
-          var heap = GROWABLE_HEAP_F32();
+          var heap = HEAPF32;
           value >>= 2;
           for (var i = 0; i < 4 * count; i += 4) {
             var dst = value + i;
@@ -12031,7 +10408,7 @@ var Love = (function() {
             view[i + 3] = heap[dst + 3]
           }
         } else {
-          var view = GROWABLE_HEAP_F32().subarray(value >> 2, value + count * 16 >> 2)
+          var view = HEAPF32.subarray(value >> 2, value + count * 16 >> 2)
         }
         GLctx.uniform4fv(GL.uniforms[location], view)
       }
@@ -12044,13 +10421,13 @@ var Love = (function() {
         if (count <= 72) {
           var view = __miniTempWebGLIntBuffers[4 * count - 1];
           for (var i = 0; i < 4 * count; i += 4) {
-            view[i] = GROWABLE_HEAP_I32()[value + 4 * i >> 2];
-            view[i + 1] = GROWABLE_HEAP_I32()[value + (4 * i + 4) >> 2];
-            view[i + 2] = GROWABLE_HEAP_I32()[value + (4 * i + 8) >> 2];
-            view[i + 3] = GROWABLE_HEAP_I32()[value + (4 * i + 12) >> 2]
+            view[i] = HEAP32[value + 4 * i >> 2];
+            view[i + 1] = HEAP32[value + (4 * i + 4) >> 2];
+            view[i + 2] = HEAP32[value + (4 * i + 8) >> 2];
+            view[i + 3] = HEAP32[value + (4 * i + 12) >> 2]
           }
         } else {
-          var view = GROWABLE_HEAP_I32().subarray(value >> 2, value + count * 16 >> 2)
+          var view = HEAP32.subarray(value >> 2, value + count * 16 >> 2)
         }
         GLctx.uniform4iv(GL.uniforms[location], view)
       }
@@ -12059,13 +10436,13 @@ var Love = (function() {
         if (count <= 72) {
           var view = miniTempWebGLFloatBuffers[4 * count - 1];
           for (var i = 0; i < 4 * count; i += 4) {
-            view[i] = GROWABLE_HEAP_F32()[value + 4 * i >> 2];
-            view[i + 1] = GROWABLE_HEAP_F32()[value + (4 * i + 4) >> 2];
-            view[i + 2] = GROWABLE_HEAP_F32()[value + (4 * i + 8) >> 2];
-            view[i + 3] = GROWABLE_HEAP_F32()[value + (4 * i + 12) >> 2]
+            view[i] = HEAPF32[value + 4 * i >> 2];
+            view[i + 1] = HEAPF32[value + (4 * i + 4) >> 2];
+            view[i + 2] = HEAPF32[value + (4 * i + 8) >> 2];
+            view[i + 3] = HEAPF32[value + (4 * i + 12) >> 2]
           }
         } else {
-          var view = GROWABLE_HEAP_F32().subarray(value >> 2, value + count * 16 >> 2)
+          var view = HEAPF32.subarray(value >> 2, value + count * 16 >> 2)
         }
         GLctx.uniformMatrix2fv(GL.uniforms[location], !!transpose, view)
       }
@@ -12074,18 +10451,18 @@ var Love = (function() {
         if (count <= 32) {
           var view = miniTempWebGLFloatBuffers[9 * count - 1];
           for (var i = 0; i < 9 * count; i += 9) {
-            view[i] = GROWABLE_HEAP_F32()[value + 4 * i >> 2];
-            view[i + 1] = GROWABLE_HEAP_F32()[value + (4 * i + 4) >> 2];
-            view[i + 2] = GROWABLE_HEAP_F32()[value + (4 * i + 8) >> 2];
-            view[i + 3] = GROWABLE_HEAP_F32()[value + (4 * i + 12) >> 2];
-            view[i + 4] = GROWABLE_HEAP_F32()[value + (4 * i + 16) >> 2];
-            view[i + 5] = GROWABLE_HEAP_F32()[value + (4 * i + 20) >> 2];
-            view[i + 6] = GROWABLE_HEAP_F32()[value + (4 * i + 24) >> 2];
-            view[i + 7] = GROWABLE_HEAP_F32()[value + (4 * i + 28) >> 2];
-            view[i + 8] = GROWABLE_HEAP_F32()[value + (4 * i + 32) >> 2]
+            view[i] = HEAPF32[value + 4 * i >> 2];
+            view[i + 1] = HEAPF32[value + (4 * i + 4) >> 2];
+            view[i + 2] = HEAPF32[value + (4 * i + 8) >> 2];
+            view[i + 3] = HEAPF32[value + (4 * i + 12) >> 2];
+            view[i + 4] = HEAPF32[value + (4 * i + 16) >> 2];
+            view[i + 5] = HEAPF32[value + (4 * i + 20) >> 2];
+            view[i + 6] = HEAPF32[value + (4 * i + 24) >> 2];
+            view[i + 7] = HEAPF32[value + (4 * i + 28) >> 2];
+            view[i + 8] = HEAPF32[value + (4 * i + 32) >> 2]
           }
         } else {
-          var view = GROWABLE_HEAP_F32().subarray(value >> 2, value + count * 36 >> 2)
+          var view = HEAPF32.subarray(value >> 2, value + count * 36 >> 2)
         }
         GLctx.uniformMatrix3fv(GL.uniforms[location], !!transpose, view)
       }
@@ -12093,7 +10470,7 @@ var Love = (function() {
       function _emscripten_glUniformMatrix4fv(location, count, transpose, value) {
         if (count <= 18) {
           var view = miniTempWebGLFloatBuffers[16 * count - 1];
-          var heap = GROWABLE_HEAP_F32();
+          var heap = HEAPF32;
           value >>= 2;
           for (var i = 0; i < 16 * count; i += 16) {
             var dst = value + i;
@@ -12115,7 +10492,7 @@ var Love = (function() {
             view[i + 15] = heap[dst + 15]
           }
         } else {
-          var view = GROWABLE_HEAP_F32().subarray(value >> 2, value + count * 64 >> 2)
+          var view = HEAPF32.subarray(value >> 2, value + count * 64 >> 2)
         }
         GLctx.uniformMatrix4fv(GL.uniforms[location], !!transpose, view)
       }
@@ -12133,7 +10510,7 @@ var Love = (function() {
       }
 
       function _emscripten_glVertexAttrib1fv(index, v) {
-        GLctx.vertexAttrib1f(index, GROWABLE_HEAP_F32()[v >> 2])
+        GLctx.vertexAttrib1f(index, HEAPF32[v >> 2])
       }
 
       function _emscripten_glVertexAttrib2f(x0, x1, x2) {
@@ -12141,7 +10518,7 @@ var Love = (function() {
       }
 
       function _emscripten_glVertexAttrib2fv(index, v) {
-        GLctx.vertexAttrib2f(index, GROWABLE_HEAP_F32()[v >> 2], GROWABLE_HEAP_F32()[v + 4 >> 2])
+        GLctx.vertexAttrib2f(index, HEAPF32[v >> 2], HEAPF32[v + 4 >> 2])
       }
 
       function _emscripten_glVertexAttrib3f(x0, x1, x2, x3) {
@@ -12149,7 +10526,7 @@ var Love = (function() {
       }
 
       function _emscripten_glVertexAttrib3fv(index, v) {
-        GLctx.vertexAttrib3f(index, GROWABLE_HEAP_F32()[v >> 2], GROWABLE_HEAP_F32()[v + 4 >> 2], GROWABLE_HEAP_F32()[v + 8 >> 2])
+        GLctx.vertexAttrib3f(index, HEAPF32[v >> 2], HEAPF32[v + 4 >> 2], HEAPF32[v + 8 >> 2])
       }
 
       function _emscripten_glVertexAttrib4f(x0, x1, x2, x3, x4) {
@@ -12157,7 +10534,7 @@ var Love = (function() {
       }
 
       function _emscripten_glVertexAttrib4fv(index, v) {
-        GLctx.vertexAttrib4f(index, GROWABLE_HEAP_F32()[v >> 2], GROWABLE_HEAP_F32()[v + 4 >> 2], GROWABLE_HEAP_F32()[v + 8 >> 2], GROWABLE_HEAP_F32()[v + 12 >> 2])
+        GLctx.vertexAttrib4f(index, HEAPF32[v >> 2], HEAPF32[v + 4 >> 2], HEAPF32[v + 8 >> 2], HEAPF32[v + 12 >> 2])
       }
 
       function _emscripten_glVertexAttribDivisorANGLE(index, divisor) {
@@ -12190,14 +10567,6 @@ var Love = (function() {
         return 0
       }
 
-      function _emscripten_is_main_browser_thread() {
-        return __pthread_is_main_browser_thread | 0
-      }
-
-      function _emscripten_is_main_runtime_thread() {
-        return __pthread_is_main_runtime_thread | 0
-      }
-
       function _longjmp(env, value) {
         _setThrew(env, value || 1);
         throw "longjmp"
@@ -12208,58 +10577,37 @@ var Love = (function() {
       }
 
       function _emscripten_memcpy_big(dest, src, num) {
-        GROWABLE_HEAP_U8().copyWithin(dest, src, src + num)
+        HEAPU8.copyWithin(dest, src, src + num)
       }
 
-      function _emscripten_proxy_to_main_thread_js(index, sync) {
-        var numCallArgs = arguments.length - 2;
-        var stack = stackSave();
-        var args = stackAlloc(numCallArgs * 8);
-        var b = args >> 3;
-        for (var i = 0; i < numCallArgs; i++) {
-          GROWABLE_HEAP_F64()[b + i] = arguments[2 + i]
-        }
-        var ret = _emscripten_run_in_main_runtime_thread_js(index, numCallArgs, args, sync);
-        stackRestore(stack);
-        return ret
-      }
-      var _emscripten_receive_on_main_thread_js_callArgs = [];
-      var readAsmConstArgsArray = [];
+      // Triggered when requesting a full-screen change from Lua
+      function _emscripten_request_fullscreen_strategy(target, deferUntilInEventHandler, fullscreenStrategy) {
+        var strategy = {
+          scaleMode: HEAP32[fullscreenStrategy >> 2],
+          canvasResolutionScaleMode: HEAP32[fullscreenStrategy + 4 >> 2],
+          filteringMode: HEAP32[fullscreenStrategy + 8 >> 2],
+          deferUntilInEventHandler: deferUntilInEventHandler,
+          canvasResizedCallback: HEAP32[fullscreenStrategy + 12 >> 2],
+          canvasResizedCallbackUserData: HEAP32[fullscreenStrategy + 16 >> 2]
+        };
+        
+        if (!Browser.isFullscreenEnabled())
+          return -1;
+        target = Browser.findTarget(target);
+        if (!target)
+          return -4;
 
-      function readAsmConstArgs(sigPtr, buf) {
-        readAsmConstArgsArray.length = 0;
-        var ch;
-        buf >>= 2;
-        while (ch = GROWABLE_HEAP_U8()[sigPtr++]) {
-          var double = ch < 105;
-          if (double && buf & 1) buf++;
-          readAsmConstArgsArray.push(double ? GROWABLE_HEAP_F64()[buf++ >> 1] : GROWABLE_HEAP_I32()[buf]);
-          ++buf
-        }
-        return readAsmConstArgsArray
-      }
-
-      function _emscripten_receive_on_main_thread_js(index, numCallArgs, args) {
-        _emscripten_receive_on_main_thread_js_callArgs.length = numCallArgs;
-        var b = args >> 3;
-        for (var i = 0; i < numCallArgs; i++) {
-          _emscripten_receive_on_main_thread_js_callArgs[i] = GROWABLE_HEAP_F64()[b + i]
-        }
-        var isEmAsmConst = index < 0;
-        var func = !isEmAsmConst ? proxiedFunctionTable[index] : ASM_CONSTS[-index - 1];
-        return func.apply(null, _emscripten_receive_on_main_thread_js_callArgs)
-      }
-
-      function __emscripten_do_request_fullscreen(target, strategy) {
-        if (!JSEvents.fullscreenEnabled()) return -1;
-        target = findEventTarget(target);
-        if (!target) return -4;
-        if (!target.requestFullscreen && !target.webkitRequestFullscreen) {
+        if (!target.requestFullscreen &&
+          !target.mozRequestFullscreen &&
+          !target.webkitRequestFullscreen &&
+          !target.msRequestFullscreen) {
           return -3
         }
+
+
         var canPerformRequests = JSEvents.canPerformEventHandlerRequests();
         if (!canPerformRequests) {
-          if (strategy.deferUntilInEventHandler) {
+          if (deferUntilInEventHandler) {
             JSEvents.deferCall(_JSEvents_requestFullscreen, 1, [target, strategy]);
             return 1
           } else {
@@ -12267,29 +10615,23 @@ var Love = (function() {
           }
         }
         return _JSEvents_requestFullscreen(target, strategy)
-      }
-
-      function _emscripten_request_fullscreen_strategy(target, deferUntilInEventHandler, fullscreenStrategy) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(92, 1, target, deferUntilInEventHandler, fullscreenStrategy);
-        var strategy = {
-          scaleMode: GROWABLE_HEAP_I32()[fullscreenStrategy >> 2],
-          canvasResolutionScaleMode: GROWABLE_HEAP_I32()[fullscreenStrategy + 4 >> 2],
-          filteringMode: GROWABLE_HEAP_I32()[fullscreenStrategy + 8 >> 2],
-          deferUntilInEventHandler: deferUntilInEventHandler,
-          canvasResizedCallbackTargetThread: GROWABLE_HEAP_I32()[fullscreenStrategy + 20 >> 2],
-          canvasResizedCallback: GROWABLE_HEAP_I32()[fullscreenStrategy + 12 >> 2],
-          canvasResizedCallbackUserData: GROWABLE_HEAP_I32()[fullscreenStrategy + 16 >> 2]
-        };
-        return __emscripten_do_request_fullscreen(target, strategy)
+        
+/*
+        Browser.fullscreen_strategy = strategy;
+        // no need to defer, as this is a synchronous call
+        if (!Browser.requestFullscreen(target))
+          return 0;
+        return 1
+        */
       }
 
       function _emscripten_request_pointerlock(target, deferUntilInEventHandler) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(93, 1, target, deferUntilInEventHandler);
-        target = findEventTarget(target);
+        target = Browser.findTarget(target);
         if (!target) return -4;
         if (!target.requestPointerLock && !target.msRequestPointerLock) {
           return -1
         }
+
         var canPerformRequests = JSEvents.canPerformEventHandlerRequests();
         if (!canPerformRequests) {
           if (deferUntilInEventHandler) {
@@ -12303,7 +10645,7 @@ var Love = (function() {
       }
 
       function _emscripten_get_heap_size() {
-        return GROWABLE_HEAP_U8().length
+        return HEAPU8.length
       }
 
       function emscripten_realloc_buffer(size) {
@@ -12317,9 +10659,6 @@ var Love = (function() {
       function _emscripten_resize_heap(requestedSize) {
         requestedSize = requestedSize >>> 0;
         var oldSize = _emscripten_get_heap_size();
-        if (requestedSize <= oldSize) {
-          return false
-        }
         var PAGE_MULTIPLE = 65536;
         var maxHeapSize = 2147483648;
         if (requestedSize > maxHeapSize) {
@@ -12338,40 +10677,38 @@ var Love = (function() {
         return false
       }
 
+      // TODO: eval is not allowed by our Content-Security Policy
       function _emscripten_run_script(ptr) {
         eval(UTF8ToString(ptr))
       }
 
       function _emscripten_sample_gamepad_data() {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(94, 1);
         return (JSEvents.lastGamepadState = navigator.getGamepads ? navigator.getGamepads() : navigator.webkitGetGamepads ? navigator.webkitGetGamepads() : null) ? 0 : -1
       }
 
       function __registerBeforeUnloadEventCallback(target, userData, useCapture, callbackfunc, eventTypeId, eventTypeString) {
         var beforeUnloadEventHandlerFunc = function(ev) {
           var e = ev || event;
-          var confirmationMessage = dynCall_iiii(callbackfunc, eventTypeId, 0, userData);
+          var confirmationMessage = Module.asm.dynCall_iiii(callbackfunc, eventTypeId, 0, userData);
           if (confirmationMessage) {
             confirmationMessage = UTF8ToString(confirmationMessage)
           }
+    
           if (confirmationMessage) {
             e.preventDefault();
             e.returnValue = confirmationMessage;
             return confirmationMessage
           }
         };
-        var eventHandler = {
-          target: findEventTarget(target),
-          eventTypeString: eventTypeString,
+        target = Browser.findTarget(target);
+        JSEvents.setEventHandler(target, eventTypeString, {
           callbackfunc: callbackfunc,
           handlerFunc: beforeUnloadEventHandlerFunc,
           useCapture: useCapture
-        };
-        JSEvents.registerOrRemoveHandler(eventHandler)
+        });
       }
 
       function _emscripten_set_beforeunload_callback_on_thread(userData, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(95, 1, userData, callbackfunc, targetThread);
         if (typeof onbeforeunload === "undefined") return -1;
         if (targetThread !== 1) return -5;
         __registerBeforeUnloadEventCallback(2, userData, true, callbackfunc, 28, "beforeunload");
@@ -12379,41 +10716,32 @@ var Love = (function() {
       }
 
       function __registerFocusEventCallback(target, userData, useCapture, callbackfunc, eventTypeId, eventTypeString, targetThread) {
-        targetThread = JSEvents.getTargetThreadForEventCallback(targetThread);
-        if (!JSEvents.focusEvent) JSEvents.focusEvent = _malloc(256);
+        if (!JSEvents.focusEvent)
+          JSEvents.focusEvent = _malloc(256);
         var focusEventHandlerFunc = function(ev) {
           var e = ev || event;
-          var nodeName = JSEvents.getNodeNameForTarget(e.target);
+          var nodeName = Browser.getNodeName(e.target);
           var id = e.target.id ? e.target.id : "";
-          var focusEvent = targetThread ? _malloc(256) : JSEvents.focusEvent;
+          var focusEvent = JSEvents.focusEvent;
           stringToUTF8(nodeName, focusEvent + 0, 128);
           stringToUTF8(id, focusEvent + 128, 128);
-          if (targetThread) JSEvents.queueEventHandlerOnThread_iiii(targetThread, callbackfunc, eventTypeId, focusEvent, userData);
-          else if (dynCall_iiii(callbackfunc, eventTypeId, focusEvent, userData)) e.preventDefault()
+          if (Module.asm.dynCall_iiii(callbackfunc, eventTypeId, focusEvent, userData)) e.preventDefault()
         };
-        var eventHandler = {
-          target: findEventTarget(target),
-          eventTypeString: eventTypeString,
+        target = Browser.findTarget(target);
+        JSEvents.setEventHandler(target, eventTypeString, {
           callbackfunc: callbackfunc,
           handlerFunc: focusEventHandlerFunc,
           useCapture: useCapture
-        };
-        JSEvents.registerOrRemoveHandler(eventHandler)
+        });
       }
 
       function _emscripten_set_blur_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(96, 1, target, userData, useCapture, callbackfunc, targetThread);
         __registerFocusEventCallback(target, userData, useCapture, callbackfunc, 12, "blur", targetThread);
         return 0
       }
 
-      function _emscripten_set_current_thread_status(newStatus) {
-        newStatus = newStatus | 0
-      }
-
       function _emscripten_set_element_css_size(target, width, height) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(97, 1, target, width, height);
-        target = findEventTarget(target);
+        target = Browser.findTarget(target);
         if (!target) return -4;
         target.style.width = width + "px";
         target.style.height = height + "px";
@@ -12421,142 +10749,134 @@ var Love = (function() {
       }
 
       function _emscripten_set_focus_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(98, 1, target, userData, useCapture, callbackfunc, targetThread);
         __registerFocusEventCallback(target, userData, useCapture, callbackfunc, 13, "focus", targetThread);
         return 0
       }
-
-      function __fillFullscreenChangeEventData(eventStruct) {
-        var fullscreenElement = document.fullscreenElement || document.mozFullScreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
-        var isFullscreen = !!fullscreenElement;
-        GROWABLE_HEAP_I32()[eventStruct >> 2] = isFullscreen;
-        GROWABLE_HEAP_I32()[eventStruct + 4 >> 2] = JSEvents.fullscreenEnabled();
-        var reportedElement = isFullscreen ? fullscreenElement : JSEvents.previousFullscreenElement;
-        var nodeName = JSEvents.getNodeNameForTarget(reportedElement);
-        var id = reportedElement && reportedElement.id ? reportedElement.id : "";
-        stringToUTF8(nodeName, eventStruct + 8, 128);
-        stringToUTF8(id, eventStruct + 136, 128);
-        GROWABLE_HEAP_I32()[eventStruct + 264 >> 2] = reportedElement ? reportedElement.clientWidth : 0;
-        GROWABLE_HEAP_I32()[eventStruct + 268 >> 2] = reportedElement ? reportedElement.clientHeight : 0;
-        GROWABLE_HEAP_I32()[eventStruct + 272 >> 2] = screen.width;
-        GROWABLE_HEAP_I32()[eventStruct + 276 >> 2] = screen.height;
-        if (isFullscreen) {
-          JSEvents.previousFullscreenElement = fullscreenElement
-        }
-      }
-
+      
       function __registerFullscreenChangeEventCallback(target, userData, useCapture, callbackfunc, eventTypeId, eventTypeString, targetThread) {
-        targetThread = JSEvents.getTargetThreadForEventCallback(targetThread);
-        if (!JSEvents.fullscreenChangeEvent) JSEvents.fullscreenChangeEvent = _malloc(280);
-        var fullscreenChangeEventhandlerFunc = function(ev) {
-          var e = ev || event;
-          var fullscreenChangeEvent = targetThread ? _malloc(280) : JSEvents.fullscreenChangeEvent;
-          __fillFullscreenChangeEventData(fullscreenChangeEvent);
-          if (targetThread) JSEvents.queueEventHandlerOnThread_iiii(targetThread, callbackfunc, eventTypeId, fullscreenChangeEvent, userData);
-          else if (dynCall_iiii(callbackfunc, eventTypeId, fullscreenChangeEvent, userData)) e.preventDefault()
+        if (!JSEvents.fullscreenChangeEvent)
+          JSEvents.fullscreenChangeEvent = _malloc(280);
+
+        // Triggered by the DOM full-screen change event
+        var fullscreenChangeEventhandlerFunc = function(e) {
+          e = e || event;
+          var element = Browser.getFullscreenElement();
+          var fullscreen = (element != null);
+          var target = (fullscreen) ? element : JSEvents.previousFullscreenElement;
+          var name = Browser.getNodeName(target);
+          var id = target && target.id ? target.id : "";
+
+          if (fullscreen) {
+            JSEvents.previousFullscreenElement = target;
+            //Browser.resizeForFullscreen(target, Browser.fullscreen_strategy || Browser.default_strategy);
+          } else {
+            Browser.resizeForWindowed(target);
+          }
+          //Browser.updateCanvas(target);
+
+          // FullscreenChangeEventData
+          var struct = JSEvents.fullscreenChangeEvent;
+          HEAP32[struct >> 2] = fullscreen;
+          HEAP32[struct + 4 >> 2] = !Browser.isFullscreenEnabled();
+          stringToUTF8(name, struct + 8, 128);
+          stringToUTF8(id, struct + 136, 128);
+          HEAP32[struct + 264 >> 2] = (target) ? target.clientWidth : 0;
+          HEAP32[struct + 268 >> 2] = (target) ? target.clientHeight : 0;
+          HEAP32[struct + 272 >> 2] = screen.width;
+          HEAP32[struct + 276 >> 2] = screen.height;
+
+          // triggers some sort of callback?
+          if (Module.asm.dynCall_iiii(callbackfunc, eventTypeId, struct, userData))
+            e.preventDefault()
         };
-        var eventHandler = {
-          target: target,
-          eventTypeString: eventTypeString,
+        JSEvents.setEventHandler(target, eventTypeString, {
           callbackfunc: callbackfunc,
           handlerFunc: fullscreenChangeEventhandlerFunc,
           useCapture: useCapture
-        };
-        JSEvents.registerOrRemoveHandler(eventHandler)
+        });
       }
 
       function _emscripten_set_fullscreenchange_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(99, 1, target, userData, useCapture, callbackfunc, targetThread);
-        if (!JSEvents.fullscreenEnabled()) return -1;
-        target = findEventTarget(target);
+        if (!Browser.isFullscreenEnabled()) return -1;
+        target = Browser.findTarget(target);
         if (!target) return -4;
         __registerFullscreenChangeEventCallback(target, userData, useCapture, callbackfunc, 19, "fullscreenchange", targetThread);
         __registerFullscreenChangeEventCallback(target, userData, useCapture, callbackfunc, 19, "webkitfullscreenchange", targetThread);
+        __registerFullscreenChangeEventCallback(target, userData, useCapture, callbackfunc, 19, "mozfullscreenchange", targetThread);
+        __registerFullscreenChangeEventCallback(target, userData, useCapture, callbackfunc, 19, "MSFullscreenChange", targetThread);
         return 0
       }
 
       function __registerGamepadEventCallback(target, userData, useCapture, callbackfunc, eventTypeId, eventTypeString, targetThread) {
-        targetThread = JSEvents.getTargetThreadForEventCallback(targetThread);
-        if (!JSEvents.gamepadEvent) JSEvents.gamepadEvent = _malloc(1432);
+        if (!JSEvents.gamepadEvent)
+          JSEvents.gamepadEvent = _malloc(1432);
         var gamepadEventHandlerFunc = function(ev) {
           var e = ev || event;
-          var gamepadEvent = targetThread ? _malloc(1432) : JSEvents.gamepadEvent;
+          var gamepadEvent = JSEvents.gamepadEvent;
           __fillGamepadEventData(gamepadEvent, e["gamepad"]);
-          if (targetThread) JSEvents.queueEventHandlerOnThread_iiii(targetThread, callbackfunc, eventTypeId, gamepadEvent, userData);
-          else if (dynCall_iiii(callbackfunc, eventTypeId, gamepadEvent, userData)) e.preventDefault()
+          if (Module.asm.dynCall_iiii(callbackfunc, eventTypeId, gamepadEvent, userData)) e.preventDefault()
         };
-        var eventHandler = {
-          target: findEventTarget(target),
+        target = Browser.findTarget(target);
+        JSEvents.setEventHandler(target, eventTypeString, {
           allowsDeferredCalls: true,
-          eventTypeString: eventTypeString,
           callbackfunc: callbackfunc,
           handlerFunc: gamepadEventHandlerFunc,
           useCapture: useCapture
-        };
-        JSEvents.registerOrRemoveHandler(eventHandler)
+        });
       }
 
       function _emscripten_set_gamepadconnected_callback_on_thread(userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(100, 1, userData, useCapture, callbackfunc, targetThread);
         if (!navigator.getGamepads && !navigator.webkitGetGamepads) return -1;
         __registerGamepadEventCallback(2, userData, useCapture, callbackfunc, 26, "gamepadconnected", targetThread);
         return 0
       }
 
       function _emscripten_set_gamepaddisconnected_callback_on_thread(userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(101, 1, userData, useCapture, callbackfunc, targetThread);
         if (!navigator.getGamepads && !navigator.webkitGetGamepads) return -1;
         __registerGamepadEventCallback(2, userData, useCapture, callbackfunc, 27, "gamepaddisconnected", targetThread);
         return 0
       }
 
       function __registerKeyEventCallback(target, userData, useCapture, callbackfunc, eventTypeId, eventTypeString, targetThread) {
-        targetThread = JSEvents.getTargetThreadForEventCallback(targetThread);
         if (!JSEvents.keyEvent) JSEvents.keyEvent = _malloc(164);
         var keyEventHandlerFunc = function(e) {
-          var keyEventData = targetThread ? _malloc(164) : JSEvents.keyEvent;
+          var keyEventData = JSEvents.keyEvent;
           var idx = keyEventData >> 2;
-          GROWABLE_HEAP_I32()[idx + 0] = e.location;
-          GROWABLE_HEAP_I32()[idx + 1] = e.ctrlKey;
-          GROWABLE_HEAP_I32()[idx + 2] = e.shiftKey;
-          GROWABLE_HEAP_I32()[idx + 3] = e.altKey;
-          GROWABLE_HEAP_I32()[idx + 4] = e.metaKey;
-          GROWABLE_HEAP_I32()[idx + 5] = e.repeat;
-          GROWABLE_HEAP_I32()[idx + 6] = e.charCode;
-          GROWABLE_HEAP_I32()[idx + 7] = e.keyCode;
-          GROWABLE_HEAP_I32()[idx + 8] = e.which;
+          HEAP32[idx + 0] = e.location;
+          HEAP32[idx + 1] = e.ctrlKey;
+          HEAP32[idx + 2] = e.shiftKey;
+          HEAP32[idx + 3] = e.altKey;
+          HEAP32[idx + 4] = e.metaKey;
+          HEAP32[idx + 5] = e.repeat;
+          HEAP32[idx + 6] = e.charCode;
+          HEAP32[idx + 7] = e.keyCode;
+          HEAP32[idx + 8] = e.which;
           stringToUTF8(e.key || "", keyEventData + 36, 32);
           stringToUTF8(e.code || "", keyEventData + 68, 32);
           stringToUTF8(e.char || "", keyEventData + 100, 32);
           stringToUTF8(e.locale || "", keyEventData + 132, 32);
-          if (targetThread) JSEvents.queueEventHandlerOnThread_iiii(targetThread, callbackfunc, eventTypeId, keyEventData, userData);
-          else if (dynCall_iiii(callbackfunc, eventTypeId, keyEventData, userData)) e.preventDefault()
+          if (Module.asm.dynCall_iiii(callbackfunc, eventTypeId, keyEventData, userData)) e.preventDefault()
         };
-        var eventHandler = {
-          target: findEventTarget(target),
+        target = Browser.findTarget(target);
+        JSEvents.setEventHandler(target, eventTypeString, {
           allowsDeferredCalls: true,
-          eventTypeString: eventTypeString,
           callbackfunc: callbackfunc,
           handlerFunc: keyEventHandlerFunc,
           useCapture: useCapture
-        };
-        JSEvents.registerOrRemoveHandler(eventHandler)
+        });
       }
 
       function _emscripten_set_keydown_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(102, 1, target, userData, useCapture, callbackfunc, targetThread);
         __registerKeyEventCallback(target, userData, useCapture, callbackfunc, 2, "keydown", targetThread);
         return 0
       }
 
       function _emscripten_set_keypress_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(103, 1, target, userData, useCapture, callbackfunc, targetThread);
         __registerKeyEventCallback(target, userData, useCapture, callbackfunc, 1, "keypress", targetThread);
         return 0
       }
 
       function _emscripten_set_keyup_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(104, 1, target, userData, useCapture, callbackfunc, targetThread);
         __registerKeyEventCallback(target, userData, useCapture, callbackfunc, 3, "keyup", targetThread);
         return 0
       }
@@ -12567,73 +10887,61 @@ var Love = (function() {
 
       function __fillMouseEventData(eventStruct, e, target) {
         var idx = eventStruct >> 2;
-        GROWABLE_HEAP_I32()[idx + 0] = e.screenX;
-        GROWABLE_HEAP_I32()[idx + 1] = e.screenY;
-        GROWABLE_HEAP_I32()[idx + 2] = e.clientX;
-        GROWABLE_HEAP_I32()[idx + 3] = e.clientY;
-        GROWABLE_HEAP_I32()[idx + 4] = e.ctrlKey;
-        GROWABLE_HEAP_I32()[idx + 5] = e.shiftKey;
-        GROWABLE_HEAP_I32()[idx + 6] = e.altKey;
-        GROWABLE_HEAP_I32()[idx + 7] = e.metaKey;
-        GROWABLE_HEAP_I16()[idx * 2 + 16] = e.button;
-        GROWABLE_HEAP_I16()[idx * 2 + 17] = e.buttons;
-        GROWABLE_HEAP_I32()[idx + 9] = e["movementX"];
-        GROWABLE_HEAP_I32()[idx + 10] = e["movementY"];
-        var rect = __getBoundingClientRect(target);
-        GROWABLE_HEAP_I32()[idx + 11] = e.clientX - rect.left;
-        GROWABLE_HEAP_I32()[idx + 12] = e.clientY - rect.top
+        HEAP32[idx + 0] = e.screenX;
+        HEAP32[idx + 1] = e.screenY;
+        HEAP32[idx + 2] = e.clientX;
+        HEAP32[idx + 3] = e.clientY;
+        HEAP32[idx + 4] = e.ctrlKey;
+        HEAP32[idx + 5] = e.shiftKey;
+        HEAP32[idx + 6] = e.altKey;
+        HEAP32[idx + 7] = e.metaKey;
+        HEAP16[idx * 2 + 16] = e.button;
+        HEAP16[idx * 2 + 17] = e.buttons;
+        HEAP32[idx + 9] = e["movementX"];
+        HEAP32[idx + 10] = e["movementY"];
+        var rect = Browser.getBoundingClientRect(target);
+        HEAP32[idx + 11] = e.clientX - rect.left;
+        HEAP32[idx + 12] = e.clientY - rect.top
       }
 
       function __registerMouseEventCallback(target, userData, useCapture, callbackfunc, eventTypeId, eventTypeString, targetThread) {
-        targetThread = JSEvents.getTargetThreadForEventCallback(targetThread);
-        if (!JSEvents.mouseEvent) JSEvents.mouseEvent = _malloc(64);
-        target = findEventTarget(target);
+        if (!JSEvents.mouseEvent)
+          JSEvents.mouseEvent = _malloc(64);
+        target = Browser.findTarget(target);
         var mouseEventHandlerFunc = function(ev) {
           var e = ev || event;
           __fillMouseEventData(JSEvents.mouseEvent, e, target);
-          if (targetThread) {
-            var mouseEventData = _malloc(64);
-            __fillMouseEventData(mouseEventData, e, target);
-            JSEvents.queueEventHandlerOnThread_iiii(targetThread, callbackfunc, eventTypeId, mouseEventData, userData)
-          } else if (dynCall_iiii(callbackfunc, eventTypeId, JSEvents.mouseEvent, userData)) e.preventDefault()
+          if (Module.asm.dynCall_iiii(callbackfunc, eventTypeId, JSEvents.mouseEvent, userData)) e.preventDefault()
         };
-        var eventHandler = {
-          target: target,
+        JSEvents.setEventHandler(target, eventTypeString, {
           allowsDeferredCalls: eventTypeString != "mousemove" && eventTypeString != "mouseenter" && eventTypeString != "mouseleave",
-          eventTypeString: eventTypeString,
           callbackfunc: callbackfunc,
           handlerFunc: mouseEventHandlerFunc,
           useCapture: useCapture
-        };
-        JSEvents.registerOrRemoveHandler(eventHandler)
+        });
       }
 
       function _emscripten_set_mousedown_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(105, 1, target, userData, useCapture, callbackfunc, targetThread);
         __registerMouseEventCallback(target, userData, useCapture, callbackfunc, 5, "mousedown", targetThread);
         return 0
       }
 
       function _emscripten_set_mouseenter_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(106, 1, target, userData, useCapture, callbackfunc, targetThread);
         __registerMouseEventCallback(target, userData, useCapture, callbackfunc, 33, "mouseenter", targetThread);
         return 0
       }
 
       function _emscripten_set_mouseleave_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(107, 1, target, userData, useCapture, callbackfunc, targetThread);
         __registerMouseEventCallback(target, userData, useCapture, callbackfunc, 34, "mouseleave", targetThread);
         return 0
       }
 
       function _emscripten_set_mousemove_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(108, 1, target, userData, useCapture, callbackfunc, targetThread);
         __registerMouseEventCallback(target, userData, useCapture, callbackfunc, 8, "mousemove", targetThread);
         return 0
       }
 
       function _emscripten_set_mouseup_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(109, 1, target, userData, useCapture, callbackfunc, targetThread);
         __registerMouseEventCallback(target, userData, useCapture, callbackfunc, 6, "mouseup", targetThread);
         return 0
       }
@@ -12641,39 +10949,33 @@ var Love = (function() {
       function __fillPointerlockChangeEventData(eventStruct) {
         var pointerLockElement = document.pointerLockElement || document.mozPointerLockElement || document.webkitPointerLockElement || document.msPointerLockElement;
         var isPointerlocked = !!pointerLockElement;
-        GROWABLE_HEAP_I32()[eventStruct >> 2] = isPointerlocked;
-        var nodeName = JSEvents.getNodeNameForTarget(pointerLockElement);
+        HEAP32[eventStruct >> 2] = isPointerlocked;
+        var nodeName = Browser.getNodeName(pointerLockElement);
         var id = pointerLockElement && pointerLockElement.id ? pointerLockElement.id : "";
         stringToUTF8(nodeName, eventStruct + 4, 128);
         stringToUTF8(id, eventStruct + 132, 128)
       }
 
       function __registerPointerlockChangeEventCallback(target, userData, useCapture, callbackfunc, eventTypeId, eventTypeString, targetThread) {
-        targetThread = JSEvents.getTargetThreadForEventCallback(targetThread);
         if (!JSEvents.pointerlockChangeEvent) JSEvents.pointerlockChangeEvent = _malloc(260);
         var pointerlockChangeEventHandlerFunc = function(ev) {
           var e = ev || event;
-          var pointerlockChangeEvent = targetThread ? _malloc(260) : JSEvents.pointerlockChangeEvent;
+          var pointerlockChangeEvent = JSEvents.pointerlockChangeEvent;
           __fillPointerlockChangeEventData(pointerlockChangeEvent);
-          if (targetThread) JSEvents.queueEventHandlerOnThread_iiii(targetThread, callbackfunc, eventTypeId, pointerlockChangeEvent, userData);
-          else if (dynCall_iiii(callbackfunc, eventTypeId, pointerlockChangeEvent, userData)) e.preventDefault()
+          if (Module.asm.dynCall_iiii(callbackfunc, eventTypeId, pointerlockChangeEvent, userData)) e.preventDefault()
         };
-        var eventHandler = {
-          target: target,
-          eventTypeString: eventTypeString,
+        JSEvents.setEventHandler(target, eventTypeString, {
           callbackfunc: callbackfunc,
           handlerFunc: pointerlockChangeEventHandlerFunc,
           useCapture: useCapture
-        };
-        JSEvents.registerOrRemoveHandler(eventHandler)
+        });
       }
 
       function _emscripten_set_pointerlockchange_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(110, 1, target, userData, useCapture, callbackfunc, targetThread);
         if (!document || !document.body || !document.body.requestPointerLock && !document.body.mozRequestPointerLock && !document.body.webkitRequestPointerLock && !document.body.msRequestPointerLock) {
           return -1
         }
-        target = findEventTarget(target);
+        target = Browser.findTarget(target);
         if (!target) return -4;
         __registerPointerlockChangeEventCallback(target, userData, useCapture, callbackfunc, 20, "pointerlockchange", targetThread);
         __registerPointerlockChangeEventCallback(target, userData, useCapture, callbackfunc, 20, "mozpointerlockchange", targetThread);
@@ -12683,48 +10985,43 @@ var Love = (function() {
       }
 
       function __registerUiEventCallback(target, userData, useCapture, callbackfunc, eventTypeId, eventTypeString, targetThread) {
-        targetThread = JSEvents.getTargetThreadForEventCallback(targetThread);
-        if (!JSEvents.uiEvent) JSEvents.uiEvent = _malloc(36);
-        target = findEventTarget(target);
+        if (!JSEvents.uiEvent)
+          JSEvents.uiEvent = _malloc(36);
+        target = Browser.findTarget(target);
         var uiEventHandlerFunc = function(ev) {
           var e = ev || event;
           if (e.target != target) {
             return
           }
-          var uiEvent = targetThread ? _malloc(36) : JSEvents.uiEvent;
+          var uiEvent = JSEvents.uiEvent;
           var b = document.body;
-          GROWABLE_HEAP_I32()[uiEvent >> 2] = e.detail;
-          GROWABLE_HEAP_I32()[uiEvent + 4 >> 2] = b.clientWidth;
-          GROWABLE_HEAP_I32()[uiEvent + 8 >> 2] = b.clientHeight;
-          GROWABLE_HEAP_I32()[uiEvent + 12 >> 2] = innerWidth;
-          GROWABLE_HEAP_I32()[uiEvent + 16 >> 2] = innerHeight;
-          GROWABLE_HEAP_I32()[uiEvent + 20 >> 2] = outerWidth;
-          GROWABLE_HEAP_I32()[uiEvent + 24 >> 2] = outerHeight;
-          GROWABLE_HEAP_I32()[uiEvent + 28 >> 2] = pageXOffset;
-          GROWABLE_HEAP_I32()[uiEvent + 32 >> 2] = pageYOffset;
-          if (targetThread) JSEvents.queueEventHandlerOnThread_iiii(targetThread, callbackfunc, eventTypeId, uiEvent, userData);
-          else if (dynCall_iiii(callbackfunc, eventTypeId, uiEvent, userData)) e.preventDefault()
+          HEAP32[uiEvent >> 2] = e.detail;
+          HEAP32[uiEvent + 4 >> 2] = b.clientWidth;
+          HEAP32[uiEvent + 8 >> 2] = b.clientHeight;
+          HEAP32[uiEvent + 12 >> 2] = innerWidth;
+          HEAP32[uiEvent + 16 >> 2] = innerHeight;
+          HEAP32[uiEvent + 20 >> 2] = outerWidth;
+          HEAP32[uiEvent + 24 >> 2] = outerHeight;
+          HEAP32[uiEvent + 28 >> 2] = pageXOffset;
+          HEAP32[uiEvent + 32 >> 2] = pageYOffset;
+          if (Module.asm.dynCall_iiii(callbackfunc, eventTypeId, uiEvent, userData)) e.preventDefault()
         };
-        var eventHandler = {
-          target: target,
-          eventTypeString: eventTypeString,
+        JSEvents.setEventHandler(target, eventTypeString, {
           callbackfunc: callbackfunc,
           handlerFunc: uiEventHandlerFunc,
           useCapture: useCapture
-        };
-        JSEvents.registerOrRemoveHandler(eventHandler)
+        });
       }
 
       function _emscripten_set_resize_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(111, 1, target, userData, useCapture, callbackfunc, targetThread);
         __registerUiEventCallback(target, userData, useCapture, callbackfunc, 10, "resize", targetThread);
         return 0
       }
 
       function __registerTouchEventCallback(target, userData, useCapture, callbackfunc, eventTypeId, eventTypeString, targetThread) {
-        targetThread = JSEvents.getTargetThreadForEventCallback(targetThread);
-        if (!JSEvents.touchEvent) JSEvents.touchEvent = _malloc(1684);
-        target = findEventTarget(target);
+        if (!JSEvents.touchEvent)
+          JSEvents.touchEvent = _malloc(1684);
+        target = Browser.findTarget(target);
         var touchEventHandlerFunc = function(e) {
           var touches = {};
           var et = e.touches;
@@ -12742,68 +11039,60 @@ var Love = (function() {
           for (var i = 0; i < et.length; ++i) {
             touches[et[i].identifier].onTarget = 1
           }
-          var touchEvent = targetThread ? _malloc(1684) : JSEvents.touchEvent;
+          var touchEvent = JSEvents.touchEvent;
           var idx = touchEvent >> 2;
-          GROWABLE_HEAP_I32()[idx + 1] = e.ctrlKey;
-          GROWABLE_HEAP_I32()[idx + 2] = e.shiftKey;
-          GROWABLE_HEAP_I32()[idx + 3] = e.altKey;
-          GROWABLE_HEAP_I32()[idx + 4] = e.metaKey;
+          HEAP32[idx + 1] = e.ctrlKey;
+          HEAP32[idx + 2] = e.shiftKey;
+          HEAP32[idx + 3] = e.altKey;
+          HEAP32[idx + 4] = e.metaKey;
           idx += 5;
-          var targetRect = __getBoundingClientRect(target);
+          var targetRect = Browser.getBoundingClientRect(target);
           var numTouches = 0;
           for (var i in touches) {
             var t = touches[i];
-            GROWABLE_HEAP_I32()[idx + 0] = t.identifier;
-            GROWABLE_HEAP_I32()[idx + 1] = t.screenX;
-            GROWABLE_HEAP_I32()[idx + 2] = t.screenY;
-            GROWABLE_HEAP_I32()[idx + 3] = t.clientX;
-            GROWABLE_HEAP_I32()[idx + 4] = t.clientY;
-            GROWABLE_HEAP_I32()[idx + 5] = t.pageX;
-            GROWABLE_HEAP_I32()[idx + 6] = t.pageY;
-            GROWABLE_HEAP_I32()[idx + 7] = t.isChanged;
-            GROWABLE_HEAP_I32()[idx + 8] = t.onTarget;
-            GROWABLE_HEAP_I32()[idx + 9] = t.clientX - targetRect.left;
-            GROWABLE_HEAP_I32()[idx + 10] = t.clientY - targetRect.top;
+            HEAP32[idx + 0] = t.identifier;
+            HEAP32[idx + 1] = t.screenX;
+            HEAP32[idx + 2] = t.screenY;
+            HEAP32[idx + 3] = t.clientX;
+            HEAP32[idx + 4] = t.clientY;
+            HEAP32[idx + 5] = t.pageX;
+            HEAP32[idx + 6] = t.pageY;
+            HEAP32[idx + 7] = t.isChanged;
+            HEAP32[idx + 8] = t.onTarget;
+            HEAP32[idx + 9] = t.clientX - targetRect.left;
+            HEAP32[idx + 10] = t.clientY - targetRect.top;
             idx += 13;
             if (++numTouches > 31) {
               break
             }
           }
-          GROWABLE_HEAP_I32()[touchEvent >> 2] = numTouches;
-          if (targetThread) JSEvents.queueEventHandlerOnThread_iiii(targetThread, callbackfunc, eventTypeId, touchEvent, userData);
-          else if (dynCall_iiii(callbackfunc, eventTypeId, touchEvent, userData)) e.preventDefault()
+          HEAP32[touchEvent >> 2] = numTouches;
+          if (Module.asm.dynCall_iiii(callbackfunc, eventTypeId, touchEvent, userData)) e.preventDefault()
         };
-        var eventHandler = {
-          target: target,
+        JSEvents.setEventHandler(target, eventTypeString, {
           allowsDeferredCalls: eventTypeString == "touchstart" || eventTypeString == "touchend",
-          eventTypeString: eventTypeString,
           callbackfunc: callbackfunc,
           handlerFunc: touchEventHandlerFunc,
           useCapture: useCapture
-        };
-        JSEvents.registerOrRemoveHandler(eventHandler)
+        });
       }
 
       function _emscripten_set_touchcancel_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(112, 1, target, userData, useCapture, callbackfunc, targetThread);
         __registerTouchEventCallback(target, userData, useCapture, callbackfunc, 25, "touchcancel", targetThread);
         return 0
       }
 
       function _emscripten_set_touchend_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(113, 1, target, userData, useCapture, callbackfunc, targetThread);
         __registerTouchEventCallback(target, userData, useCapture, callbackfunc, 23, "touchend", targetThread);
         return 0
       }
 
       function _emscripten_set_touchmove_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(114, 1, target, userData, useCapture, callbackfunc, targetThread);
         __registerTouchEventCallback(target, userData, useCapture, callbackfunc, 24, "touchmove", targetThread);
         return 0
       }
 
       function _emscripten_set_touchstart_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(115, 1, target, userData, useCapture, callbackfunc, targetThread);
         __registerTouchEventCallback(target, userData, useCapture, callbackfunc, 22, "touchstart", targetThread);
         return 0
       }
@@ -12811,67 +11100,57 @@ var Love = (function() {
       function __fillVisibilityChangeEventData(eventStruct) {
         var visibilityStates = ["hidden", "visible", "prerender", "unloaded"];
         var visibilityState = visibilityStates.indexOf(document.visibilityState);
-        GROWABLE_HEAP_I32()[eventStruct >> 2] = document.hidden;
-        GROWABLE_HEAP_I32()[eventStruct + 4 >> 2] = visibilityState
+        HEAP32[eventStruct >> 2] = document.hidden;
+        HEAP32[eventStruct + 4 >> 2] = visibilityState
       }
 
       function __registerVisibilityChangeEventCallback(target, userData, useCapture, callbackfunc, eventTypeId, eventTypeString, targetThread) {
-        targetThread = JSEvents.getTargetThreadForEventCallback(targetThread);
-        if (!JSEvents.visibilityChangeEvent) JSEvents.visibilityChangeEvent = _malloc(8);
+        if (!JSEvents.visibilityChangeEvent)
+          JSEvents.visibilityChangeEvent = _malloc(8);
         var visibilityChangeEventHandlerFunc = function(ev) {
           var e = ev || event;
-          var visibilityChangeEvent = targetThread ? _malloc(8) : JSEvents.visibilityChangeEvent;
+          var visibilityChangeEvent = JSEvents.visibilityChangeEvent;
           __fillVisibilityChangeEventData(visibilityChangeEvent);
-          if (targetThread) JSEvents.queueEventHandlerOnThread_iiii(targetThread, callbackfunc, eventTypeId, visibilityChangeEvent, userData);
-          else if (dynCall_iiii(callbackfunc, eventTypeId, visibilityChangeEvent, userData)) e.preventDefault()
+          if (Module.asm.dynCall_iiii(callbackfunc, eventTypeId, visibilityChangeEvent, userData)) e.preventDefault()
         };
-        var eventHandler = {
-          target: target,
-          eventTypeString: eventTypeString,
+        JSEvents.setEventHandler(target, eventTypeString, {
           callbackfunc: callbackfunc,
           handlerFunc: visibilityChangeEventHandlerFunc,
           useCapture: useCapture
-        };
-        JSEvents.registerOrRemoveHandler(eventHandler)
+        });
       }
 
       function _emscripten_set_visibilitychange_callback_on_thread(userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(116, 1, userData, useCapture, callbackfunc, targetThread);
-        if (!specialHTMLTargets[1]) {
+        if (!document) {
           return -4
         }
-        __registerVisibilityChangeEventCallback(specialHTMLTargets[1], userData, useCapture, callbackfunc, 21, "visibilitychange", targetThread);
+        __registerVisibilityChangeEventCallback(document, userData, useCapture, callbackfunc, 21, "visibilitychange", targetThread);
         return 0
       }
 
       function __registerWheelEventCallback(target, userData, useCapture, callbackfunc, eventTypeId, eventTypeString, targetThread) {
-        targetThread = JSEvents.getTargetThreadForEventCallback(targetThread);
-        if (!JSEvents.wheelEvent) JSEvents.wheelEvent = _malloc(96);
+        if (!JSEvents.wheelEvent)
+          JSEvents.wheelEvent = _malloc(96);
         var wheelHandlerFunc = function(ev) {
           var e = ev || event;
-          var wheelEvent = targetThread ? _malloc(96) : JSEvents.wheelEvent;
+          var wheelEvent = JSEvents.wheelEvent;
           __fillMouseEventData(wheelEvent, e, target);
-          GROWABLE_HEAP_F64()[wheelEvent + 64 >> 3] = e["deltaX"];
-          GROWABLE_HEAP_F64()[wheelEvent + 72 >> 3] = e["deltaY"];
-          GROWABLE_HEAP_F64()[wheelEvent + 80 >> 3] = e["deltaZ"];
-          GROWABLE_HEAP_I32()[wheelEvent + 88 >> 2] = e["deltaMode"];
-          if (targetThread) JSEvents.queueEventHandlerOnThread_iiii(targetThread, callbackfunc, eventTypeId, wheelEvent, userData);
-          else if (dynCall_iiii(callbackfunc, eventTypeId, wheelEvent, userData)) e.preventDefault()
+          HEAPF64[wheelEvent + 64 >> 3] = e["deltaX"];
+          HEAPF64[wheelEvent + 72 >> 3] = e["deltaY"];
+          HEAPF64[wheelEvent + 80 >> 3] = e["deltaZ"];
+          HEAP32[wheelEvent + 88 >> 2] = e["deltaMode"];
+          if (Module.asm.dynCall_iiii(callbackfunc, eventTypeId, wheelEvent, userData)) e.preventDefault()
         };
-        var eventHandler = {
-          target: target,
+        JSEvents.setEventHandler(target, eventTypeString, {
           allowsDeferredCalls: true,
-          eventTypeString: eventTypeString,
           callbackfunc: callbackfunc,
           handlerFunc: wheelHandlerFunc,
           useCapture: useCapture
-        };
-        JSEvents.registerOrRemoveHandler(eventHandler)
+        });
       }
 
       function _emscripten_set_wheel_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(117, 1, target, userData, useCapture, callbackfunc, targetThread);
-        target = findEventTarget(target);
+        target = Browser.findTarget(target);
         if (typeof target.onwheel !== "undefined") {
           __registerWheelEventCallback(target, userData, useCapture, callbackfunc, 9, "wheel", targetThread);
           return 0
@@ -12883,75 +11162,23 @@ var Love = (function() {
       function _emscripten_sleep() {
         throw "Please compile your program with async support in order to use asynchronous operations like emscripten_sleep"
       }
-      var __emscripten_webgl_power_preferences = ["default", "low-power", "high-performance"];
-
-      function _emscripten_webgl_do_create_context(target, attributes) {
-        var contextAttributes = {};
-        var a = attributes >> 2;
-        contextAttributes["alpha"] = !!GROWABLE_HEAP_I32()[a + (0 >> 2)];
-        contextAttributes["depth"] = !!GROWABLE_HEAP_I32()[a + (4 >> 2)];
-        contextAttributes["stencil"] = !!GROWABLE_HEAP_I32()[a + (8 >> 2)];
-        contextAttributes["antialias"] = !!GROWABLE_HEAP_I32()[a + (12 >> 2)];
-        contextAttributes["premultipliedAlpha"] = !!GROWABLE_HEAP_I32()[a + (16 >> 2)];
-        contextAttributes["preserveDrawingBuffer"] = !!GROWABLE_HEAP_I32()[a + (20 >> 2)];
-        var powerPreference = GROWABLE_HEAP_I32()[a + (24 >> 2)];
-        contextAttributes["powerPreference"] = __emscripten_webgl_power_preferences[powerPreference];
-        contextAttributes["failIfMajorPerformanceCaveat"] = !!GROWABLE_HEAP_I32()[a + (28 >> 2)];
-        contextAttributes.majorVersion = GROWABLE_HEAP_I32()[a + (32 >> 2)];
-        contextAttributes.minorVersion = GROWABLE_HEAP_I32()[a + (36 >> 2)];
-        contextAttributes.enableExtensionsByDefault = GROWABLE_HEAP_I32()[a + (40 >> 2)];
-        contextAttributes.explicitSwapControl = GROWABLE_HEAP_I32()[a + (44 >> 2)];
-        contextAttributes.proxyContextToMainThread = GROWABLE_HEAP_I32()[a + (48 >> 2)];
-        contextAttributes.renderViaOffscreenBackBuffer = GROWABLE_HEAP_I32()[a + (52 >> 2)];
-        var canvas = findCanvasEventTarget(target);
-        if (!canvas) {
-          return -4
-        }
-        if (contextAttributes.explicitSwapControl) {
-          return -1
-        }
-        var contextHandle = GL.createContext(canvas, contextAttributes);
-        return contextHandle
-      }
-
-      function _emscripten_webgl_create_context(a0, a1) {
-        return _emscripten_webgl_do_create_context(a0, a1)
-      }
-      var ENV = {};
-
-      function getExecutableName() {
-        return thisProgram || "./this.program"
-      }
 
       function getEnvStrings() {
-        if (!getEnvStrings.strings) {
-          var lang = (typeof navigator === "object" && navigator.languages && navigator.languages[0] || "C").replace("-", "_") + ".UTF-8";
-          var env = {
-            "USER": "web_user",
-            "LOGNAME": "web_user",
-            "PATH": "/",
-            "PWD": "/",
-            "HOME": "/home/web_user",
-            "LANG": lang,
-            "_": getExecutableName()
-          };
-          for (var x in ENV) {
-            env[x] = ENV[x]
-          }
-          var strings = [];
-          for (var x in env) {
-            strings.push(x + "=" + env[x])
-          }
-          getEnvStrings.strings = strings
+        var strings = [];
+        for (var x in Module.env) {
+          var v = Module.env[x];
+          if (v === undefined)
+            v = '';
+          strings.push(x + "=" + v)
         }
-        return getEnvStrings.strings
+        return strings
       }
 
       function _environ_get(__environ, environ_buf) {
         var bufSize = 0;
         getEnvStrings().forEach(function(string, i) {
           var ptr = environ_buf + bufSize;
-          GROWABLE_HEAP_I32()[__environ + i * 4 >> 2] = ptr;
+          HEAP32[__environ + i * 4 >> 2] = ptr;
           writeAsciiToMemory(string, ptr);
           bufSize += string.length + 1
         });
@@ -12960,59 +11187,58 @@ var Love = (function() {
 
       function _environ_sizes_get(penviron_count, penviron_buf_size) {
         var strings = getEnvStrings();
-        GROWABLE_HEAP_I32()[penviron_count >> 2] = strings.length;
+        HEAP32[penviron_count >> 2] = strings.length;
         var bufSize = 0;
         strings.forEach(function(string) {
           bufSize += string.length + 1
         });
-        GROWABLE_HEAP_I32()[penviron_buf_size >> 2] = bufSize;
+        HEAP32[penviron_buf_size >> 2] = bufSize;
         return 0
       }
 
       function _exit(status) {
-        exit(status)
+        Module.exit(status)
       }
 
       function _fd_close(fd) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(118, 1, fd);
         try {
           var stream = SYSCALLS.getStreamFromFD(fd);
           FS.close(stream);
           return 0
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return e.errno
         }
       }
 
       function _fd_fdstat_get(fd, pbuf) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(119, 1, fd, pbuf);
         try {
           var stream = SYSCALLS.getStreamFromFD(fd);
           var type = stream.tty ? 2 : FS.isDir(stream.mode) ? 3 : FS.isLink(stream.mode) ? 7 : 4;
-          GROWABLE_HEAP_I8()[pbuf >> 0] = type;
+          HEAP8[pbuf >> 0] = type;
           return 0
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return e.errno
         }
       }
 
       function _fd_read(fd, iov, iovcnt, pnum) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(120, 1, fd, iov, iovcnt, pnum);
         try {
           var stream = SYSCALLS.getStreamFromFD(fd);
           var num = SYSCALLS.doReadv(stream, iov, iovcnt);
-          GROWABLE_HEAP_I32()[pnum >> 2] = num;
+          HEAP32[pnum >> 2] = num;
           return 0
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return e.errno
         }
       }
 
       function _fd_seek(fd, offset_low, offset_high, whence, newOffset) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(121, 1, fd, offset_low, offset_high, whence, newOffset);
         try {
           var stream = SYSCALLS.getStreamFromFD(fd);
           var HIGH_OFFSET = 4294967296;
@@ -13022,17 +11248,17 @@ var Love = (function() {
             return -61
           }
           FS.llseek(stream, offset, whence);
-          tempI64 = [stream.position >>> 0, (tempDouble = stream.position, +Math_abs(tempDouble) >= 1 ? tempDouble > 0 ? (Math_min(+Math_floor(tempDouble / 4294967296), 4294967295) | 0) >>> 0 : ~~+Math_ceil((tempDouble - +(~~tempDouble >>> 0)) / 4294967296) >>> 0 : 0)], GROWABLE_HEAP_I32()[newOffset >> 2] = tempI64[0], GROWABLE_HEAP_I32()[newOffset + 4 >> 2] = tempI64[1];
+          tempI64 = [stream.position >>> 0, (tempDouble = stream.position, +Math.abs(tempDouble) >= 1 ? tempDouble > 0 ? (Math.min(+Math.floor(tempDouble / 4294967296), 4294967295) | 0) >>> 0 : ~~+Math_ceil((tempDouble - +(~~tempDouble >>> 0)) / 4294967296) >>> 0 : 0)], HEAP32[newOffset >> 2] = tempI64[0], HEAP32[newOffset + 4 >> 2] = tempI64[1];
           if (stream.getdents && offset === 0 && whence === 0) stream.getdents = null;
           return 0
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return e.errno
         }
       }
 
       function _fd_sync(fd) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(122, 1, fd);
         try {
           var stream = SYSCALLS.getStreamFromFD(fd);
           if (stream.stream_ops && stream.stream_ops.fsync) {
@@ -13040,20 +11266,21 @@ var Love = (function() {
           }
           return 0
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return e.errno
         }
       }
 
       function _fd_write(fd, iov, iovcnt, pnum) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(123, 1, fd, iov, iovcnt, pnum);
         try {
           var stream = SYSCALLS.getStreamFromFD(fd);
           var num = SYSCALLS.doWritev(stream, iov, iovcnt);
-          GROWABLE_HEAP_I32()[pnum >> 2] = num;
+          HEAP32[pnum >> 2] = num;
           return 0
         } catch (e) {
-          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError)) abort(e);
+          if (typeof FS === "undefined" || !(e instanceof FS.ErrnoError))
+            Module.abort(e);
           return e.errno
         }
       }
@@ -13092,7 +11319,6 @@ var Love = (function() {
       }
 
       function _getaddrinfo(node, service, hint, out) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(124, 1, node, service, hint, out);
         var addr = 0;
         var port = 0;
         var flags = 0;
@@ -13110,24 +11336,24 @@ var Love = (function() {
           res = __write_sockaddr(sa, family, addr, port);
           assert(!res.errno);
           ai = _malloc(32);
-          GROWABLE_HEAP_I32()[ai + 4 >> 2] = family;
-          GROWABLE_HEAP_I32()[ai + 8 >> 2] = type;
-          GROWABLE_HEAP_I32()[ai + 12 >> 2] = proto;
-          GROWABLE_HEAP_I32()[ai + 24 >> 2] = canon;
-          GROWABLE_HEAP_I32()[ai + 20 >> 2] = sa;
+          HEAP32[ai + 4 >> 2] = family;
+          HEAP32[ai + 8 >> 2] = type;
+          HEAP32[ai + 12 >> 2] = proto;
+          HEAP32[ai + 24 >> 2] = canon;
+          HEAP32[ai + 20 >> 2] = sa;
           if (family === 10) {
-            GROWABLE_HEAP_I32()[ai + 16 >> 2] = 28
+            HEAP32[ai + 16 >> 2] = 28
           } else {
-            GROWABLE_HEAP_I32()[ai + 16 >> 2] = 16
+            HEAP32[ai + 16 >> 2] = 16
           }
-          GROWABLE_HEAP_I32()[ai + 28 >> 2] = 0;
+          HEAP32[ai + 28 >> 2] = 0;
           return ai
         }
         if (hint) {
-          flags = GROWABLE_HEAP_I32()[hint >> 2];
-          family = GROWABLE_HEAP_I32()[hint + 4 >> 2];
-          type = GROWABLE_HEAP_I32()[hint + 8 >> 2];
-          proto = GROWABLE_HEAP_I32()[hint + 12 >> 2]
+          flags = HEAP32[hint >> 2];
+          family = HEAP32[hint + 4 >> 2];
+          type = HEAP32[hint + 8 >> 2];
+          proto = HEAP32[hint + 12 >> 2]
         }
         if (type && !proto) {
           proto = type === 2 ? 17 : 6
@@ -13147,7 +11373,7 @@ var Love = (function() {
         if (flags & ~(1 | 2 | 4 | 1024 | 8 | 16 | 32)) {
           return -1
         }
-        if (hint !== 0 && GROWABLE_HEAP_I32()[hint >> 2] & 2 && !node) {
+        if (hint !== 0 && HEAP32[hint >> 2] & 2 && !node) {
           return -1
         }
         if (flags & 32) {
@@ -13181,7 +11407,7 @@ var Love = (function() {
             }
           }
           ai = allocaddrinfo(family, type, proto, null, addr, port);
-          GROWABLE_HEAP_I32()[out >> 2] = ai;
+          HEAP32[out >> 2] = ai;
           return 0
         }
         node = UTF8ToString(node);
@@ -13207,7 +11433,7 @@ var Love = (function() {
         }
         if (addr != null) {
           ai = allocaddrinfo(family, type, proto, node, addr, port);
-          GROWABLE_HEAP_I32()[out >> 2] = ai;
+          HEAP32[out >> 2] = ai;
           return 0
         }
         if (flags & 4) {
@@ -13221,38 +11447,36 @@ var Love = (function() {
           addr = [0, 0, _htonl(65535), addr]
         }
         ai = allocaddrinfo(family, type, proto, null, addr, port);
-        GROWABLE_HEAP_I32()[out >> 2] = ai;
+        HEAP32[out >> 2] = ai;
         return 0
       }
 
       function _gethostbyname(name) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(125, 1, name);
         name = UTF8ToString(name);
         var ret = _malloc(20);
         var nameBuf = _malloc(name.length + 1);
         stringToUTF8(name, nameBuf, name.length + 1);
-        GROWABLE_HEAP_I32()[ret >> 2] = nameBuf;
+        HEAP32[ret >> 2] = nameBuf;
         var aliasesBuf = _malloc(4);
-        GROWABLE_HEAP_I32()[aliasesBuf >> 2] = 0;
-        GROWABLE_HEAP_I32()[ret + 4 >> 2] = aliasesBuf;
+        HEAP32[aliasesBuf >> 2] = 0;
+        HEAP32[ret + 4 >> 2] = aliasesBuf;
         var afinet = 2;
-        GROWABLE_HEAP_I32()[ret + 8 >> 2] = afinet;
-        GROWABLE_HEAP_I32()[ret + 12 >> 2] = 4;
+        HEAP32[ret + 8 >> 2] = afinet;
+        HEAP32[ret + 12 >> 2] = 4;
         var addrListBuf = _malloc(12);
-        GROWABLE_HEAP_I32()[addrListBuf >> 2] = addrListBuf + 8;
-        GROWABLE_HEAP_I32()[addrListBuf + 4 >> 2] = 0;
-        GROWABLE_HEAP_I32()[addrListBuf + 8 >> 2] = __inet_pton4_raw(DNS.lookup_name(name));
-        GROWABLE_HEAP_I32()[ret + 16 >> 2] = addrListBuf;
+        HEAP32[addrListBuf >> 2] = addrListBuf + 8;
+        HEAP32[addrListBuf + 4 >> 2] = 0;
+        HEAP32[addrListBuf + 8 >> 2] = __inet_pton4_raw(DNS.lookup_name(name));
+        HEAP32[ret + 16 >> 2] = addrListBuf;
         return ret
       }
 
       function _gethostbyaddr(addr, addrlen, type) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(126, 1, addr, addrlen, type);
         if (type !== 2) {
           setErrNo(5);
           return null
         }
-        addr = GROWABLE_HEAP_I32()[addr >> 2];
+        addr = HEAP32[addr >> 2];
         var host = __inet_ntop4_raw(addr);
         var lookup = DNS.lookup_addr(host);
         if (lookup) {
@@ -13303,28 +11527,28 @@ var Love = (function() {
 
       function _gettimeofday(ptr) {
         var now = Date.now();
-        GROWABLE_HEAP_I32()[ptr >> 2] = now / 1e3 | 0;
-        GROWABLE_HEAP_I32()[ptr + 4 >> 2] = now % 1e3 * 1e3 | 0;
+        HEAP32[ptr >> 2] = now / 1e3 | 0;
+        HEAP32[ptr + 4 >> 2] = now % 1e3 * 1e3 | 0;
         return 0
       }
-      var ___tm_current = 1919952;
-      var ___tm_timezone = (stringToUTF8("GMT", 192e4, 4), 192e4);
+      var ___tm_current = 1917232;
+      var ___tm_timezone = (stringToUTF8("GMT", 1917280, 4), 1917280);
 
       function _gmtime_r(time, tmPtr) {
-        var date = new Date(GROWABLE_HEAP_I32()[time >> 2] * 1e3);
-        GROWABLE_HEAP_I32()[tmPtr >> 2] = date.getUTCSeconds();
-        GROWABLE_HEAP_I32()[tmPtr + 4 >> 2] = date.getUTCMinutes();
-        GROWABLE_HEAP_I32()[tmPtr + 8 >> 2] = date.getUTCHours();
-        GROWABLE_HEAP_I32()[tmPtr + 12 >> 2] = date.getUTCDate();
-        GROWABLE_HEAP_I32()[tmPtr + 16 >> 2] = date.getUTCMonth();
-        GROWABLE_HEAP_I32()[tmPtr + 20 >> 2] = date.getUTCFullYear() - 1900;
-        GROWABLE_HEAP_I32()[tmPtr + 24 >> 2] = date.getUTCDay();
-        GROWABLE_HEAP_I32()[tmPtr + 36 >> 2] = 0;
-        GROWABLE_HEAP_I32()[tmPtr + 32 >> 2] = 0;
+        var date = new Date(HEAP32[time >> 2] * 1e3);
+        HEAP32[tmPtr >> 2] = date.getUTCSeconds();
+        HEAP32[tmPtr + 4 >> 2] = date.getUTCMinutes();
+        HEAP32[tmPtr + 8 >> 2] = date.getUTCHours();
+        HEAP32[tmPtr + 12 >> 2] = date.getUTCDate();
+        HEAP32[tmPtr + 16 >> 2] = date.getUTCMonth();
+        HEAP32[tmPtr + 20 >> 2] = date.getUTCFullYear() - 1900;
+        HEAP32[tmPtr + 24 >> 2] = date.getUTCDay();
+        HEAP32[tmPtr + 36 >> 2] = 0;
+        HEAP32[tmPtr + 32 >> 2] = 0;
         var start = Date.UTC(date.getUTCFullYear(), 0, 1, 0, 0, 0, 0);
         var yday = (date.getTime() - start) / (1e3 * 60 * 60 * 24) | 0;
-        GROWABLE_HEAP_I32()[tmPtr + 28 >> 2] = yday;
-        GROWABLE_HEAP_I32()[tmPtr + 40 >> 2] = ___tm_timezone;
+        HEAP32[tmPtr + 28 >> 2] = yday;
+        HEAP32[tmPtr + 40 >> 2] = ___tm_timezone;
         return tmPtr
       }
 
@@ -13333,14 +11557,15 @@ var Love = (function() {
       }
 
       function _tzset() {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(127, 1);
         if (_tzset.called) return;
         _tzset.called = true;
-        GROWABLE_HEAP_I32()[__get_timezone() >> 2] = (new Date).getTimezoneOffset() * 60;
+        var timezone = Module.asm._get_timezone();
+        HEAP32[timezone >> 2] = (new Date).getTimezoneOffset() * 60;
         var currentYear = (new Date).getFullYear();
         var winter = new Date(currentYear, 0, 1);
         var summer = new Date(currentYear, 6, 1);
-        GROWABLE_HEAP_I32()[__get_daylight() >> 2] = Number(winter.getTimezoneOffset() != summer.getTimezoneOffset());
+        var daylight = Module.asm._get_daylight()
+        HEAP32[daylight >> 2] = Number(winter.getTimezoneOffset() != summer.getTimezoneOffset());
 
         function extractZone(date) {
           var match = date.toTimeString().match(/\(([A-Za-z ]+)\)$/);
@@ -13350,35 +11575,37 @@ var Love = (function() {
         var summerName = extractZone(summer);
         var winterNamePtr = allocateUTF8(winterName);
         var summerNamePtr = allocateUTF8(summerName);
+        var tzname = Module.asm._get_tzname()
         if (summer.getTimezoneOffset() < winter.getTimezoneOffset()) {
-          GROWABLE_HEAP_I32()[__get_tzname() >> 2] = winterNamePtr;
-          GROWABLE_HEAP_I32()[__get_tzname() + 4 >> 2] = summerNamePtr
+          HEAP32[tzname >> 2] = winterNamePtr;
+          HEAP32[tzname + 4 >> 2] = summerNamePtr
         } else {
-          GROWABLE_HEAP_I32()[__get_tzname() >> 2] = summerNamePtr;
-          GROWABLE_HEAP_I32()[__get_tzname() + 4 >> 2] = winterNamePtr
+          HEAP32[tzname >> 2] = summerNamePtr;
+          HEAP32[tzname + 4 >> 2] = winterNamePtr
         }
       }
 
       function _localtime_r(time, tmPtr) {
         _tzset();
-        var date = new Date(GROWABLE_HEAP_I32()[time >> 2] * 1e3);
-        GROWABLE_HEAP_I32()[tmPtr >> 2] = date.getSeconds();
-        GROWABLE_HEAP_I32()[tmPtr + 4 >> 2] = date.getMinutes();
-        GROWABLE_HEAP_I32()[tmPtr + 8 >> 2] = date.getHours();
-        GROWABLE_HEAP_I32()[tmPtr + 12 >> 2] = date.getDate();
-        GROWABLE_HEAP_I32()[tmPtr + 16 >> 2] = date.getMonth();
-        GROWABLE_HEAP_I32()[tmPtr + 20 >> 2] = date.getFullYear() - 1900;
-        GROWABLE_HEAP_I32()[tmPtr + 24 >> 2] = date.getDay();
+        var date = new Date(HEAP32[time >> 2] * 1e3);
+        HEAP32[tmPtr >> 2] = date.getSeconds();
+        HEAP32[tmPtr + 4 >> 2] = date.getMinutes();
+        HEAP32[tmPtr + 8 >> 2] = date.getHours();
+        HEAP32[tmPtr + 12 >> 2] = date.getDate();
+        HEAP32[tmPtr + 16 >> 2] = date.getMonth();
+        HEAP32[tmPtr + 20 >> 2] = date.getFullYear() - 1900;
+        HEAP32[tmPtr + 24 >> 2] = date.getDay();
         var start = new Date(date.getFullYear(), 0, 1);
         var yday = (date.getTime() - start.getTime()) / (1e3 * 60 * 60 * 24) | 0;
-        GROWABLE_HEAP_I32()[tmPtr + 28 >> 2] = yday;
-        GROWABLE_HEAP_I32()[tmPtr + 36 >> 2] = -(date.getTimezoneOffset() * 60);
+        HEAP32[tmPtr + 28 >> 2] = yday;
+        HEAP32[tmPtr + 36 >> 2] = -(date.getTimezoneOffset() * 60);
         var summerOffset = new Date(date.getFullYear(), 6, 1).getTimezoneOffset();
         var winterOffset = start.getTimezoneOffset();
         var dst = (summerOffset != winterOffset && date.getTimezoneOffset() == Math.min(winterOffset, summerOffset)) | 0;
-        GROWABLE_HEAP_I32()[tmPtr + 32 >> 2] = dst;
-        var zonePtr = GROWABLE_HEAP_I32()[__get_tzname() + (dst ? 4 : 0) >> 2];
-        GROWABLE_HEAP_I32()[tmPtr + 40 >> 2] = zonePtr;
+        HEAP32[tmPtr + 32 >> 2] = dst;
+        var tzname = Module.asm._get_tzname()
+        var zonePtr = HEAP32[tzname + (dst ? 4 : 0) >> 2];
+        HEAP32[tmPtr + 40 >> 2] = zonePtr;
         return tmPtr
       }
 
@@ -13388,291 +11615,59 @@ var Love = (function() {
 
       function _mktime(tmPtr) {
         _tzset();
-        var date = new Date(GROWABLE_HEAP_I32()[tmPtr + 20 >> 2] + 1900, GROWABLE_HEAP_I32()[tmPtr + 16 >> 2], GROWABLE_HEAP_I32()[tmPtr + 12 >> 2], GROWABLE_HEAP_I32()[tmPtr + 8 >> 2], GROWABLE_HEAP_I32()[tmPtr + 4 >> 2], GROWABLE_HEAP_I32()[tmPtr >> 2], 0);
-        var dst = GROWABLE_HEAP_I32()[tmPtr + 32 >> 2];
+        var date = new Date(HEAP32[tmPtr + 20 >> 2] + 1900, HEAP32[tmPtr + 16 >> 2], HEAP32[tmPtr + 12 >> 2], HEAP32[tmPtr + 8 >> 2], HEAP32[tmPtr + 4 >> 2], HEAP32[tmPtr >> 2], 0);
+        var dst = HEAP32[tmPtr + 32 >> 2];
         var guessedOffset = date.getTimezoneOffset();
         var start = new Date(date.getFullYear(), 0, 1);
         var summerOffset = new Date(date.getFullYear(), 6, 1).getTimezoneOffset();
         var winterOffset = start.getTimezoneOffset();
         var dstOffset = Math.min(winterOffset, summerOffset);
         if (dst < 0) {
-          GROWABLE_HEAP_I32()[tmPtr + 32 >> 2] = Number(summerOffset != winterOffset && dstOffset == guessedOffset)
+          HEAP32[tmPtr + 32 >> 2] = Number(summerOffset != winterOffset && dstOffset == guessedOffset)
         } else if (dst > 0 != (dstOffset == guessedOffset)) {
           var nonDstOffset = Math.max(winterOffset, summerOffset);
           var trueOffset = dst > 0 ? dstOffset : nonDstOffset;
           date.setTime(date.getTime() + (trueOffset - guessedOffset) * 6e4)
         }
-        GROWABLE_HEAP_I32()[tmPtr + 24 >> 2] = date.getDay();
+        HEAP32[tmPtr + 24 >> 2] = date.getDay();
         var yday = (date.getTime() - start.getTime()) / (1e3 * 60 * 60 * 24) | 0;
-        GROWABLE_HEAP_I32()[tmPtr + 28 >> 2] = yday;
+        HEAP32[tmPtr + 28 >> 2] = yday;
         return date.getTime() / 1e3 | 0
       }
 
-      function _pthread_cleanup_pop(execute) {
-        var routine = PThread.threadExitHandlers.pop();
-        if (execute) routine()
+      function _usleep(useconds) {
+        var start = _emscripten_get_now();
+        while (_emscripten_get_now() - start < useconds / 1e3) {}
+      }
+      Module["_usleep"] = _usleep;
+
+      function _nanosleep(rqtp, rmtp) {
+        if (rqtp === 0) {
+          setErrNo(28);
+          return -1
+        }
+        var seconds = HEAP32[rqtp >> 2];
+        var nanoseconds = HEAP32[rqtp + 4 >> 2];
+        if (nanoseconds < 0 || nanoseconds > 999999999 || seconds < 0) {
+          setErrNo(28);
+          return -1
+        }
+        if (rmtp !== 0) {
+          HEAP32[rmtp >> 2] = 0;
+          HEAP32[rmtp + 4 >> 2] = 0
+        }
+        return _usleep(seconds * 1e6 + nanoseconds / 1e3)
       }
 
-      function _pthread_cleanup_push(routine, arg) {
-        PThread.threadExitHandlers.push(function() {
-          dynCall_vi(routine, arg)
-        })
-      }
+      function _pthread_mutexattr_init() {}
 
-      function spawnThread(threadParams) {
-        if (ENVIRONMENT_IS_PTHREAD) throw "Internal Error! spawnThread() can only ever be called from main application thread!";
-        var worker = PThread.getNewWorker();
-        if (worker.pthread !== undefined) throw "Internal error!";
-        if (!threadParams.pthread_ptr) throw "Internal error, no pthread ptr!";
-        PThread.runningWorkers.push(worker);
-        var tlsMemory = _malloc(128 * 4);
-        for (var i = 0; i < 128; ++i) {
-          GROWABLE_HEAP_I32()[tlsMemory + i * 4 >> 2] = 0
-        }
-        var stackHigh = threadParams.stackBase + threadParams.stackSize;
-        var pthread = PThread.pthreads[threadParams.pthread_ptr] = {
-          worker: worker,
-          stackBase: threadParams.stackBase,
-          stackSize: threadParams.stackSize,
-          allocatedOwnStack: threadParams.allocatedOwnStack,
-          thread: threadParams.pthread_ptr,
-          threadInfoStruct: threadParams.pthread_ptr
-        };
-        var tis = pthread.threadInfoStruct >> 2;
-        Atomics.store(GROWABLE_HEAP_U32(), tis + (0 >> 2), 0);
-        Atomics.store(GROWABLE_HEAP_U32(), tis + (4 >> 2), 0);
-        Atomics.store(GROWABLE_HEAP_U32(), tis + (8 >> 2), 0);
-        Atomics.store(GROWABLE_HEAP_U32(), tis + (68 >> 2), threadParams.detached);
-        Atomics.store(GROWABLE_HEAP_U32(), tis + (104 >> 2), tlsMemory);
-        Atomics.store(GROWABLE_HEAP_U32(), tis + (48 >> 2), 0);
-        Atomics.store(GROWABLE_HEAP_U32(), tis + (40 >> 2), pthread.threadInfoStruct);
-        Atomics.store(GROWABLE_HEAP_U32(), tis + (44 >> 2), 42);
-        Atomics.store(GROWABLE_HEAP_U32(), tis + (108 >> 2), threadParams.stackSize);
-        Atomics.store(GROWABLE_HEAP_U32(), tis + (84 >> 2), threadParams.stackSize);
-        Atomics.store(GROWABLE_HEAP_U32(), tis + (80 >> 2), stackHigh);
-        Atomics.store(GROWABLE_HEAP_U32(), tis + (108 + 8 >> 2), stackHigh);
-        Atomics.store(GROWABLE_HEAP_U32(), tis + (108 + 12 >> 2), threadParams.detached);
-        Atomics.store(GROWABLE_HEAP_U32(), tis + (108 + 20 >> 2), threadParams.schedPolicy);
-        Atomics.store(GROWABLE_HEAP_U32(), tis + (108 + 24 >> 2), threadParams.schedPrio);
-        var global_libc = _emscripten_get_global_libc();
-        var global_locale = global_libc + 40;
-        Atomics.store(GROWABLE_HEAP_U32(), tis + (176 >> 2), global_locale);
-        worker.pthread = pthread;
-        var msg = {
-          "cmd": "run",
-          "start_routine": threadParams.startRoutine,
-          "arg": threadParams.arg,
-          "threadInfoStruct": threadParams.pthread_ptr,
-          "selfThreadId": threadParams.pthread_ptr,
-          "parentThreadId": threadParams.parent_pthread_ptr,
-          "stackBase": threadParams.stackBase,
-          "stackSize": threadParams.stackSize
-        };
-        worker.runPthread = function() {
-          msg.time = performance.now();
-          worker.postMessage(msg, threadParams.transferList)
-        };
-        if (worker.loaded) {
-          worker.runPthread();
-          delete worker.runPthread
-        }
-      }
-
-      function _pthread_getschedparam(thread, policy, schedparam) {
-        if (!policy && !schedparam) return ERRNO_CODES.EINVAL;
-        if (!thread) {
-          err("pthread_getschedparam called with a null thread pointer!");
-          return ERRNO_CODES.ESRCH
-        }
-        var self = GROWABLE_HEAP_I32()[thread + 12 >> 2];
-        if (self !== thread) {
-          err("pthread_getschedparam attempted on thread " + thread + ", which does not point to a valid thread, or does not exist anymore!");
-          return ERRNO_CODES.ESRCH
-        }
-        var schedPolicy = Atomics.load(GROWABLE_HEAP_U32(), thread + 108 + 20 >> 2);
-        var schedPrio = Atomics.load(GROWABLE_HEAP_U32(), thread + 108 + 24 >> 2);
-        if (policy) GROWABLE_HEAP_I32()[policy >> 2] = schedPolicy;
-        if (schedparam) GROWABLE_HEAP_I32()[schedparam >> 2] = schedPrio;
-        return 0
-      }
-
-      function _pthread_self() {
-        return __pthread_ptr | 0
-      }
-      Module["_pthread_self"] = _pthread_self;
-
-      function _pthread_create(pthread_ptr, attr, start_routine, arg) {
-        if (typeof SharedArrayBuffer === "undefined") {
-          err("Current environment does not support SharedArrayBuffer, pthreads are not available!");
-          return 6
-        }
-        if (!pthread_ptr) {
-          err("pthread_create called with a null thread pointer!");
-          return 28
-        }
-        var transferList = [];
-        var error = 0;
-        if (ENVIRONMENT_IS_PTHREAD && (transferList.length === 0 || error)) {
-          return _emscripten_sync_run_in_main_thread_4(687865856, pthread_ptr, attr, start_routine, arg)
-        }
-        if (error) return error;
-        var stackSize = 0;
-        var stackBase = 0;
-        var detached = 0;
-        var schedPolicy = 0;
-        var schedPrio = 0;
-        if (attr) {
-          stackSize = GROWABLE_HEAP_I32()[attr >> 2];
-          stackSize += 81920;
-          stackBase = GROWABLE_HEAP_I32()[attr + 8 >> 2];
-          detached = GROWABLE_HEAP_I32()[attr + 12 >> 2] !== 0;
-          var inheritSched = GROWABLE_HEAP_I32()[attr + 16 >> 2] === 0;
-          if (inheritSched) {
-            var prevSchedPolicy = GROWABLE_HEAP_I32()[attr + 20 >> 2];
-            var prevSchedPrio = GROWABLE_HEAP_I32()[attr + 24 >> 2];
-            var parentThreadPtr = PThread.currentProxiedOperationCallerThread ? PThread.currentProxiedOperationCallerThread : _pthread_self();
-            _pthread_getschedparam(parentThreadPtr, attr + 20, attr + 24);
-            schedPolicy = GROWABLE_HEAP_I32()[attr + 20 >> 2];
-            schedPrio = GROWABLE_HEAP_I32()[attr + 24 >> 2];
-            GROWABLE_HEAP_I32()[attr + 20 >> 2] = prevSchedPolicy;
-            GROWABLE_HEAP_I32()[attr + 24 >> 2] = prevSchedPrio
-          } else {
-            schedPolicy = GROWABLE_HEAP_I32()[attr + 20 >> 2];
-            schedPrio = GROWABLE_HEAP_I32()[attr + 24 >> 2]
-          }
-        } else {
-          stackSize = 2097152
-        }
-        var allocatedOwnStack = stackBase == 0;
-        if (allocatedOwnStack) {
-          stackBase = _memalign(16, stackSize)
-        } else {
-          stackBase -= stackSize;
-          assert(stackBase > 0)
-        }
-        var threadInfoStruct = _malloc(232);
-        for (var i = 0; i < 232 >> 2; ++i) GROWABLE_HEAP_U32()[(threadInfoStruct >> 2) + i] = 0;
-        GROWABLE_HEAP_I32()[pthread_ptr >> 2] = threadInfoStruct;
-        GROWABLE_HEAP_I32()[threadInfoStruct + 12 >> 2] = threadInfoStruct;
-        var headPtr = threadInfoStruct + 156;
-        GROWABLE_HEAP_I32()[headPtr >> 2] = headPtr;
-        var threadParams = {
-          stackBase: stackBase,
-          stackSize: stackSize,
-          allocatedOwnStack: allocatedOwnStack,
-          schedPolicy: schedPolicy,
-          schedPrio: schedPrio,
-          detached: detached,
-          startRoutine: start_routine,
-          pthread_ptr: threadInfoStruct,
-          parent_pthread_ptr: _pthread_self(),
-          arg: arg,
-          transferList: transferList
-        };
-        if (ENVIRONMENT_IS_PTHREAD) {
-          threadParams.cmd = "spawnThread";
-          postMessage(threadParams, transferList)
-        } else {
-          spawnThread(threadParams)
-        }
-        return 0
-      }
-
-      function _pthread_detach(thread) {
-        if (!thread) {
-          err("pthread_detach attempted on a null thread pointer!");
-          return ERRNO_CODES.ESRCH
-        }
-        var self = GROWABLE_HEAP_I32()[thread + 12 >> 2];
-        if (self !== thread) {
-          err("pthread_detach attempted on thread " + thread + ", which does not point to a valid thread, or does not exist anymore!");
-          return ERRNO_CODES.ESRCH
-        }
-        var threadStatus = Atomics.load(GROWABLE_HEAP_U32(), thread + 0 >> 2);
-        var wasDetached = Atomics.compareExchange(GROWABLE_HEAP_U32(), thread + 68 >> 2, 0, 2);
-        return wasDetached ? ERRNO_CODES.EINVAL : 0
-      }
-
-      function __pthread_testcancel_js() {
-        if (!ENVIRONMENT_IS_PTHREAD) return;
-        if (!threadInfoStruct) return;
-        var cancelDisabled = Atomics.load(GROWABLE_HEAP_U32(), threadInfoStruct + 60 >> 2);
-        if (cancelDisabled) return;
-        var canceled = Atomics.load(GROWABLE_HEAP_U32(), threadInfoStruct + 0 >> 2);
-        if (canceled == 2) throw "Canceled!"
-      }
-
-      function __emscripten_do_pthread_join(thread, status, block) {
-        if (!thread) {
-          err("pthread_join attempted on a null thread pointer!");
-          return ERRNO_CODES.ESRCH
-        }
-        if (ENVIRONMENT_IS_PTHREAD && selfThreadId == thread) {
-          err("PThread " + thread + " is attempting to join to itself!");
-          return ERRNO_CODES.EDEADLK
-        } else if (!ENVIRONMENT_IS_PTHREAD && PThread.mainThreadBlock == thread) {
-          err("Main thread " + thread + " is attempting to join to itself!");
-          return ERRNO_CODES.EDEADLK
-        }
-        var self = GROWABLE_HEAP_I32()[thread + 12 >> 2];
-        if (self !== thread) {
-          err("pthread_join attempted on thread " + thread + ", which does not point to a valid thread, or does not exist anymore!");
-          return ERRNO_CODES.ESRCH
-        }
-        var detached = Atomics.load(GROWABLE_HEAP_U32(), thread + 68 >> 2);
-        if (detached) {
-          err("Attempted to join thread " + thread + ", which was already detached!");
-          return ERRNO_CODES.EINVAL
-        }
-        if (block) {
-          _emscripten_check_blocking_allowed()
-        }
-        for (;;) {
-          var threadStatus = Atomics.load(GROWABLE_HEAP_U32(), thread + 0 >> 2);
-          if (threadStatus == 1) {
-            var threadExitCode = Atomics.load(GROWABLE_HEAP_U32(), thread + 4 >> 2);
-            if (status) GROWABLE_HEAP_I32()[status >> 2] = threadExitCode;
-            Atomics.store(GROWABLE_HEAP_U32(), thread + 68 >> 2, 1);
-            if (!ENVIRONMENT_IS_PTHREAD) cleanupThread(thread);
-            else postMessage({
-              "cmd": "cleanupThread",
-              "thread": thread
-            });
-            return 0
-          }
-          if (!block) {
-            return ERRNO_CODES.EBUSY
-          }
-          __pthread_testcancel_js();
-          if (!ENVIRONMENT_IS_PTHREAD) _emscripten_main_thread_process_queued_calls();
-          _emscripten_futex_wait(thread + 0, threadStatus, ENVIRONMENT_IS_PTHREAD ? 100 : 1)
-        }
-      }
-
-      function _pthread_join(thread, status) {
-        return __emscripten_do_pthread_join(thread, status, true)
-      }
-
-      function _pthread_sigmask(how, set, oldset) {
-        err("pthread_sigmask() is not supported: this is a no-op.");
-        return 0
-      }
+      function _pthread_mutexattr_settype() {}
 
       function _setTempRet0($i) {
         setTempRet0($i | 0)
       }
 
       function _sigaction(signum, act, oldact) {
-        return 0
-      }
-
-      function _sigaddset(set, signum) {
-        GROWABLE_HEAP_I32()[set >> 2] = GROWABLE_HEAP_I32()[set >> 2] | 1 << signum - 1;
-        return 0
-      }
-
-      function _sigemptyset(set) {
-        GROWABLE_HEAP_I32()[set >> 2] = 0;
         return 0
       }
       var __sigalrm_handler = 0;
@@ -13720,18 +11715,18 @@ var Love = (function() {
       }
 
       function _strftime(s, maxsize, format, tm) {
-        var tm_zone = GROWABLE_HEAP_I32()[tm + 40 >> 2];
+        var tm_zone = HEAP32[tm + 40 >> 2];
         var date = {
-          tm_sec: GROWABLE_HEAP_I32()[tm >> 2],
-          tm_min: GROWABLE_HEAP_I32()[tm + 4 >> 2],
-          tm_hour: GROWABLE_HEAP_I32()[tm + 8 >> 2],
-          tm_mday: GROWABLE_HEAP_I32()[tm + 12 >> 2],
-          tm_mon: GROWABLE_HEAP_I32()[tm + 16 >> 2],
-          tm_year: GROWABLE_HEAP_I32()[tm + 20 >> 2],
-          tm_wday: GROWABLE_HEAP_I32()[tm + 24 >> 2],
-          tm_yday: GROWABLE_HEAP_I32()[tm + 28 >> 2],
-          tm_isdst: GROWABLE_HEAP_I32()[tm + 32 >> 2],
-          tm_gmtoff: GROWABLE_HEAP_I32()[tm + 36 >> 2],
+          tm_sec: HEAP32[tm >> 2],
+          tm_min: HEAP32[tm + 4 >> 2],
+          tm_hour: HEAP32[tm + 8 >> 2],
+          tm_mday: HEAP32[tm + 12 >> 2],
+          tm_mon: HEAP32[tm + 16 >> 2],
+          tm_year: HEAP32[tm + 20 >> 2],
+          tm_wday: HEAP32[tm + 24 >> 2],
+          tm_yday: HEAP32[tm + 28 >> 2],
+          tm_isdst: HEAP32[tm + 32 >> 2],
+          tm_gmtoff: HEAP32[tm + 36 >> 2],
           tm_zone: tm_zone ? UTF8ToString(tm_zone) : ""
         };
         var pattern = UTF8ToString(format);
@@ -13982,7 +11977,6 @@ var Love = (function() {
       }
 
       function _sysconf(name) {
-        if (ENVIRONMENT_IS_PTHREAD) return _emscripten_proxy_to_main_thread_js(128, 1, name);
         switch (name) {
           case 30:
             return 16384;
@@ -14143,42 +12137,6 @@ var Love = (function() {
       }
 
       function _system(command) {
-        if (ENVIRONMENT_IS_NODE) {
-          if (!command) return 1;
-          var cmdstr = UTF8ToString(command);
-          if (!cmdstr.length) return 0;
-          var cp = require("child_process");
-          var ret = cp.spawnSync(cmdstr, [], {
-            shell: true,
-            stdio: "inherit"
-          });
-          var _W_EXITCODE = function(ret, sig) {
-            return ret << 8 | sig
-          };
-          if (ret.status === null) {
-            var signalToNumber = function(sig) {
-              switch (sig) {
-                case "SIGHUP":
-                  return 1;
-                case "SIGINT":
-                  return 2;
-                case "SIGQUIT":
-                  return 3;
-                case "SIGFPE":
-                  return 8;
-                case "SIGKILL":
-                  return 9;
-                case "SIGALRM":
-                  return 14;
-                case "SIGTERM":
-                  return 15
-              }
-              return 2
-            };
-            return _W_EXITCODE(0, signalToNumber(ret.signal))
-          }
-          return _W_EXITCODE(ret.status, 0)
-        }
         if (!command) return 0;
         setErrNo(6);
         return -1
@@ -14187,12 +12145,26 @@ var Love = (function() {
       function _time(ptr) {
         var ret = Date.now() / 1e3 | 0;
         if (ptr) {
-          GROWABLE_HEAP_I32()[ptr >> 2] = ret
+          HEAP32[ptr >> 2] = ret
         }
         return ret
       }
-      if (!ENVIRONMENT_IS_PTHREAD) PThread.initMainThreadBlock();
-      else PThread.initWorker();
+      var readAsmConstArgsArray = [];
+
+      function readAsmConstArgs(sigPtr, buf) {
+        readAsmConstArgsArray.length = 0;
+        var ch;
+        buf >>= 2;
+        while (ch = HEAPU8[sigPtr++]) {
+          var double = ch < 105;
+          if (double && buf & 1) buf++;
+          readAsmConstArgsArray.push(double ? HEAPF64[buf++ >> 1] : HEAP32[buf]);
+          ++buf
+        }
+        return readAsmConstArgsArray
+      }
+      
+      // File-system objects like files or directories
       var FSNode = function(parent, name, mode, rdev) {
         if (!parent) {
           parent = this
@@ -14237,37 +12209,21 @@ var Love = (function() {
           }
         }
       });
+
       FS.FSNode = FSNode;
       FS.staticInit();
-      Module["FS_createFolder"] = FS.createFolder;
-      Module["FS_createPath"] = FS.createPath;
-      Module["FS_createDataFile"] = FS.createDataFile;
-      Module["FS_createPreloadedFile"] = FS.createPreloadedFile;
-      Module["FS_createLazyFile"] = FS.createLazyFile;
-      Module["FS_createLink"] = FS.createLink;
-      Module["FS_createDevice"] = FS.createDevice;
-      Module["FS_unlink"] = FS.unlink;
-      Module["requestFullscreen"] = function Module_requestFullscreen(lockPointer, resizeCanvas) {
-        Browser.requestFullscreen(lockPointer, resizeCanvas)
-      };
-      Module["requestAnimationFrame"] = function Module_requestAnimationFrame(func) {
-        Browser.requestAnimationFrame(func)
-      };
-      Module["setCanvasSize"] = function Module_setCanvasSize(width, height, noUpdates) {
-        Browser.setCanvasSize(width, height, noUpdates)
-      };
-      Module["pauseMainLoop"] = function Module_pauseMainLoop() {
-        Browser.mainLoop.pause()
-      };
-      Module["resumeMainLoop"] = function Module_resumeMainLoop() {
-        Browser.mainLoop.resume()
-      };
-      Module["getUserMedia"] = function Module_getUserMedia() {
-        Browser.getUserMedia()
-      };
-      Module["createContext"] = function Module_createContext(canvas, useWebGL, setInModule, webGLContextAttributes) {
-        return Browser.createContext(canvas, useWebGL, setInModule, webGLContextAttributes)
-      };
+      FS.init();
+      TTY.init(); // does nothing
+      SOCKFS.root = FS.mount(SOCKFS, {}, null);
+      FS.ignorePermissions = false;
+
+      var unfused = Module.env['HOME']+"/love"
+      FS.mkdir(unfused);
+      FS.mount(IDBFS, {}, unfused);
+  
+      Module.FS = FS;
+      Module.Browser = Browser;
+      
       var GLctx;
       for (var i = 0; i < 32; ++i) tempFixedLengthArray.push(new Array(i));
       var miniTempWebGLFloatBuffersStorage = new Float32Array(288);
@@ -14278,7 +12234,6 @@ var Love = (function() {
       for (var i = 0; i < 288; ++i) {
         __miniTempWebGLIntBuffers[i] = __miniTempWebGLIntBuffersStorage.subarray(0, i + 1)
       }
-      var proxiedFunctionTable = [null, _atexit, ___sys__newselect, ___sys_access, ___sys_dup2, ___sys_dup3, ___sys_fcntl64, ___sys_fstat64, ___sys_getcwd, ___sys_getdents64, ___sys_ioctl, ___sys_lstat64, ___sys_mkdir, ___sys_munmap, ___sys_open, ___sys_poll, ___sys_read, ___sys_readlink, ___sys_rename, ___sys_rmdir, ___sys_socketcall, ___sys_stat64, ___sys_unlink, _alBufferData, _alDeleteBuffers, _alSourcei, _alDeleteSources, _alDistanceModel, _alDopplerFactor, _alGenBuffers, _alGenSources, _alGetBufferi, _alGetError, _alGetFloat, _alGetListenerf, _alGetListenerfv, _alGetSourcef, _alGetSourcefv, _alGetSourcei, _alListenerf, _alListenerfv, _alSourcePause, _alSourcePausev, _alSourcePlay, _alSourcePlayv, _alSourceQueueBuffers, _alSourceStop, _alSourceStopv, _alSourceUnqueueBuffers, _alSourcef, _alSourcefv, _alcCaptureCloseDevice, _alcCaptureOpenDevice, _alcCaptureSamples, _alcCaptureStart, _alcCaptureStop, _alcCloseDevice, _alcCreateContext, _alcDestroyContext, _alcGetCurrentContext, _alcGetError, _alcGetIntegerv, _alcGetString, _alcMakeContextCurrent, _alcOpenDevice, _eglBindAPI, _eglChooseConfig, _eglCreateContext, _eglCreateWindowSurface, _eglDestroyContext, _eglDestroySurface, _eglGetConfigAttrib, _eglGetDisplay, _eglGetError, _eglGetProcAddress, _eglInitialize, _eglMakeCurrent, _eglQueryString, _eglSwapBuffers, _eglSwapInterval, _eglTerminate, _eglWaitClient, _eglWaitNative, _emscripten_get_canvas_element_size_main_thread, _emscripten_set_canvas_element_size_main_thread, _emscripten_exit_fullscreen, _emscripten_exit_pointerlock, _emscripten_get_battery_status, _emscripten_get_device_pixel_ratio, _emscripten_get_element_css_size, _emscripten_get_gamepad_status, _emscripten_get_num_gamepads, _emscripten_request_fullscreen_strategy, _emscripten_request_pointerlock, _emscripten_sample_gamepad_data, _emscripten_set_beforeunload_callback_on_thread, _emscripten_set_blur_callback_on_thread, _emscripten_set_element_css_size, _emscripten_set_focus_callback_on_thread, _emscripten_set_fullscreenchange_callback_on_thread, _emscripten_set_gamepadconnected_callback_on_thread, _emscripten_set_gamepaddisconnected_callback_on_thread, _emscripten_set_keydown_callback_on_thread, _emscripten_set_keypress_callback_on_thread, _emscripten_set_keyup_callback_on_thread, _emscripten_set_mousedown_callback_on_thread, _emscripten_set_mouseenter_callback_on_thread, _emscripten_set_mouseleave_callback_on_thread, _emscripten_set_mousemove_callback_on_thread, _emscripten_set_mouseup_callback_on_thread, _emscripten_set_pointerlockchange_callback_on_thread, _emscripten_set_resize_callback_on_thread, _emscripten_set_touchcancel_callback_on_thread, _emscripten_set_touchend_callback_on_thread, _emscripten_set_touchmove_callback_on_thread, _emscripten_set_touchstart_callback_on_thread, _emscripten_set_visibilitychange_callback_on_thread, _emscripten_set_wheel_callback_on_thread, _fd_close, _fd_fdstat_get, _fd_read, _fd_seek, _fd_sync, _fd_write, _getaddrinfo, _gethostbyname, _gethostbyaddr, _tzset, _sysconf];
       var ASSERTIONS = false;
 
       function intArrayFromString(stringy, dontAddNull, length) {
@@ -14288,8 +12243,9 @@ var Love = (function() {
         if (dontAddNull) u8array.length = numBytesWritten;
         return u8array
       }
+      
+      // Function lookup
       var asmLibraryArg = {
-        "__assert_fail": ___assert_fail,
         "__clock_gettime": ___clock_gettime,
         "__cxa_allocate_exception": ___cxa_allocate_exception,
         "__cxa_atexit": ___cxa_atexit,
@@ -14327,7 +12283,6 @@ var Love = (function() {
         "__sys_stat64": ___sys_stat64,
         "__sys_uname": ___sys_uname,
         "__sys_unlink": ___sys_unlink,
-        "_emscripten_notify_thread_queue": __emscripten_notify_thread_queue,
         "abort": _abort,
         "alBufferData": _alBufferData,
         "alDeleteBuffers": _alDeleteBuffers,
@@ -14399,12 +12354,8 @@ var Love = (function() {
         "eglWaitNative": _eglWaitNative,
         "emscripten_asm_const_iii": _emscripten_asm_const_iii,
         "emscripten_cancel_main_loop": _emscripten_cancel_main_loop,
-        "emscripten_check_blocking_allowed": _emscripten_check_blocking_allowed,
-        "emscripten_conditional_set_current_thread_status": _emscripten_conditional_set_current_thread_status,
         "emscripten_exit_fullscreen": _emscripten_exit_fullscreen,
         "emscripten_exit_pointerlock": _emscripten_exit_pointerlock,
-        "emscripten_futex_wait": _emscripten_futex_wait,
-        "emscripten_futex_wake": _emscripten_futex_wake,
         "emscripten_get_battery_status": _emscripten_get_battery_status,
         "emscripten_get_device_pixel_ratio": _emscripten_get_device_pixel_ratio,
         "emscripten_get_element_css_size": _emscripten_get_element_css_size,
@@ -14574,11 +12525,8 @@ var Love = (function() {
         "emscripten_glVertexAttribPointer": _emscripten_glVertexAttribPointer,
         "emscripten_glViewport": _emscripten_glViewport,
         "emscripten_has_asyncify": _emscripten_has_asyncify,
-        "emscripten_is_main_browser_thread": _emscripten_is_main_browser_thread,
-        "emscripten_is_main_runtime_thread": _emscripten_is_main_runtime_thread,
         "emscripten_longjmp": _emscripten_longjmp,
         "emscripten_memcpy_big": _emscripten_memcpy_big,
-        "emscripten_receive_on_main_thread_js": _emscripten_receive_on_main_thread_js,
         "emscripten_request_fullscreen_strategy": _emscripten_request_fullscreen_strategy,
         "emscripten_request_pointerlock": _emscripten_request_pointerlock,
         "emscripten_resize_heap": _emscripten_resize_heap,
@@ -14587,7 +12535,6 @@ var Love = (function() {
         "emscripten_set_beforeunload_callback_on_thread": _emscripten_set_beforeunload_callback_on_thread,
         "emscripten_set_blur_callback_on_thread": _emscripten_set_blur_callback_on_thread,
         "emscripten_set_canvas_element_size": _emscripten_set_canvas_element_size,
-        "emscripten_set_current_thread_status": _emscripten_set_current_thread_status,
         "emscripten_set_element_css_size": _emscripten_set_element_css_size,
         "emscripten_set_focus_callback_on_thread": _emscripten_set_focus_callback_on_thread,
         "emscripten_set_fullscreenchange_callback_on_thread": _emscripten_set_fullscreenchange_callback_on_thread,
@@ -14611,7 +12558,6 @@ var Love = (function() {
         "emscripten_set_visibilitychange_callback_on_thread": _emscripten_set_visibilitychange_callback_on_thread,
         "emscripten_set_wheel_callback_on_thread": _emscripten_set_wheel_callback_on_thread,
         "emscripten_sleep": _emscripten_sleep,
-        "emscripten_webgl_create_context": _emscripten_webgl_create_context,
         "environ_get": _environ_get,
         "environ_sizes_get": _environ_sizes_get,
         "exit": _exit,
@@ -14630,44 +12576,39 @@ var Love = (function() {
         "getpwuid": _getpwuid,
         "gettimeofday": _gettimeofday,
         "gmtime": _gmtime,
-        "initPthreadsJS": initPthreadsJS,
-        "invoke_diii": invoke_diii,
-        "invoke_fiii": invoke_fiii,
-        "invoke_i": invoke_i,
-        "invoke_ii": invoke_ii,
-        "invoke_iii": invoke_iii,
-        "invoke_iiii": invoke_iiii,
-        "invoke_iiiii": invoke_iiiii,
-        "invoke_iiiiii": invoke_iiiiii,
-        "invoke_iiiiiii": invoke_iiiiiii,
-        "invoke_iiiiiiii": invoke_iiiiiiii,
-        "invoke_iiiiiiiiiii": invoke_iiiiiiiiiii,
-        "invoke_iiiiiiiiiiii": invoke_iiiiiiiiiiii,
-        "invoke_iiiiiiiiiiiii": invoke_iiiiiiiiiiiii,
-        "invoke_iiiiij": invoke_iiiiij,
-        "invoke_jiiii": invoke_jiiii,
-        "invoke_v": invoke_v,
-        "invoke_vi": invoke_vi,
-        "invoke_vii": invoke_vii,
-        "invoke_viii": invoke_viii,
-        "invoke_viiii": invoke_viiii,
-        "invoke_viiiiiii": invoke_viiiiiii,
-        "invoke_viiiiiiiiii": invoke_viiiiiiiiii,
-        "invoke_viiiiiiiiiiiiiii": invoke_viiiiiiiiiiiiiii,
+
+        "invoke_diii": invoke, // invoke_diii,
+        "invoke_fiii": invoke, // invoke_fiii,
+        "invoke_i": invoke, // invoke_i,
+        "invoke_ii": invoke, // invoke_ii,
+        "invoke_iii": invoke, // invoke_iii,
+        "invoke_iiii": invoke, // invoke_iiii,
+        "invoke_iiiii": invoke, // invoke_iiiii,
+        "invoke_iiiiii": invoke, // invoke_iiiiii,
+        "invoke_iiiiiii": invoke, // invoke_iiiiiii,
+        "invoke_iiiiiiii": invoke, // invoke_iiiiiiii,
+        "invoke_iiiiiiiiiii": invoke, // invoke_iiiiiiiiiii,
+        "invoke_iiiiiiiiiiii": invoke, // invoke_iiiiiiiiiiii,
+        "invoke_iiiiiiiiiiiii": invoke, // invoke_iiiiiiiiiiiii,
+        "invoke_iiiiij": invoke, // invoke_iiiiij,
+        "invoke_jiiii": invoke, // invoke_jiiii,
+        "invoke_v": invoke, // invoke_v,
+        "invoke_vi": invoke, // invoke_vi,
+        "invoke_vii": invoke, // invoke_vii,
+        "invoke_viii": invoke, // invoke_viii,
+        "invoke_viiii": invoke, // invoke_viiii,
+        "invoke_viiiiiii": invoke, // invoke_viiiiiii,
+        "invoke_viiiiiiiiii": invoke, // invoke_viiiiiiiiii,
+        "invoke_viiiiiiiiiiiiiii": invoke, // invoke_viiiiiiiiiiiiiii,
+
         "localtime": _localtime,
-        "memory": wasmMemory || Module["wasmMemory"],
+        "memory": wasmMemory,
         "mktime": _mktime,
-        "pthread_cleanup_pop": _pthread_cleanup_pop,
-        "pthread_cleanup_push": _pthread_cleanup_push,
-        "pthread_create": _pthread_create,
-        "pthread_detach": _pthread_detach,
-        "pthread_join": _pthread_join,
-        "pthread_self": _pthread_self,
-        "pthread_sigmask": _pthread_sigmask,
+        "nanosleep": _nanosleep,
+        "pthread_mutexattr_init": _pthread_mutexattr_init,
+        "pthread_mutexattr_settype": _pthread_mutexattr_settype,
         "setTempRet0": _setTempRet0,
         "sigaction": _sigaction,
-        "sigaddset": _sigaddset,
-        "sigemptyset": _sigemptyset,
         "signal": _signal,
         "strftime": _strftime,
         "strftime_l": _strftime_l,
@@ -14676,36 +12617,12 @@ var Love = (function() {
         "table": wasmTable,
         "time": _time
       };
-      var asm = createWasm();
-      var ___wasm_call_ctors = Module["___wasm_call_ctors"] = function() {
-        return (___wasm_call_ctors = Module["___wasm_call_ctors"] = Module["asm"]["__wasm_call_ctors"]).apply(null, arguments)
-      };
-      var _main = Module["_main"] = function() {
-        return (_main = Module["_main"] = Module["asm"]["main"]).apply(null, arguments)
-      };
-      var _realloc = Module["_realloc"] = function() {
-        return (_realloc = Module["_realloc"] = Module["asm"]["realloc"]).apply(null, arguments)
-      };
+      
       var _malloc = Module["_malloc"] = function() {
         return (_malloc = Module["_malloc"] = Module["asm"]["malloc"]).apply(null, arguments)
       };
       var _free = Module["_free"] = function() {
         return (_free = Module["_free"] = Module["asm"]["free"]).apply(null, arguments)
-      };
-      var _strstr = Module["_strstr"] = function() {
-        return (_strstr = Module["_strstr"] = Module["asm"]["strstr"]).apply(null, arguments)
-      };
-      var ___errno_location = Module["___errno_location"] = function() {
-        return (___errno_location = Module["___errno_location"] = Module["asm"]["__errno_location"]).apply(null, arguments)
-      };
-      var _memcpy = Module["_memcpy"] = function() {
-        return (_memcpy = Module["_memcpy"] = Module["asm"]["memcpy"]).apply(null, arguments)
-      };
-      var _testSetjmp = Module["_testSetjmp"] = function() {
-        return (_testSetjmp = Module["_testSetjmp"] = Module["asm"]["testSetjmp"]).apply(null, arguments)
-      };
-      var _saveSetjmp = Module["_saveSetjmp"] = function() {
-        return (_saveSetjmp = Module["_saveSetjmp"] = Module["asm"]["saveSetjmp"]).apply(null, arguments)
       };
       var _htons = Module["_htons"] = function() {
         return (_htons = Module["_htons"] = Module["asm"]["htons"]).apply(null, arguments)
@@ -14716,27 +12633,7 @@ var Love = (function() {
       var _ntohs = Module["_ntohs"] = function() {
         return (_ntohs = Module["_ntohs"] = Module["asm"]["ntohs"]).apply(null, arguments)
       };
-      var _emscripten_GetProcAddress = Module["_emscripten_GetProcAddress"] = function() {
-        return (_emscripten_GetProcAddress = Module["_emscripten_GetProcAddress"] = Module["asm"]["emscripten_GetProcAddress"]).apply(null, arguments)
-      };
-      var _emscripten_get_global_libc = Module["_emscripten_get_global_libc"] = function() {
-        return (_emscripten_get_global_libc = Module["_emscripten_get_global_libc"] = Module["asm"]["emscripten_get_global_libc"]).apply(null, arguments)
-      };
-      var ___em_js__initPthreadsJS = Module["___em_js__initPthreadsJS"] = function() {
-        return (___em_js__initPthreadsJS = Module["___em_js__initPthreadsJS"] = Module["asm"]["__em_js__initPthreadsJS"]).apply(null, arguments)
-      };
-      var ___emscripten_pthread_data_constructor = Module["___emscripten_pthread_data_constructor"] = function() {
-        return (___emscripten_pthread_data_constructor = Module["___emscripten_pthread_data_constructor"] = Module["asm"]["__emscripten_pthread_data_constructor"]).apply(null, arguments)
-      };
-      var __get_tzname = Module["__get_tzname"] = function() {
-        return (__get_tzname = Module["__get_tzname"] = Module["asm"]["_get_tzname"]).apply(null, arguments)
-      };
-      var __get_daylight = Module["__get_daylight"] = function() {
-        return (__get_daylight = Module["__get_daylight"] = Module["asm"]["_get_daylight"]).apply(null, arguments)
-      };
-      var __get_timezone = Module["__get_timezone"] = function() {
-        return (__get_timezone = Module["__get_timezone"] = Module["asm"]["_get_timezone"]).apply(null, arguments)
-      };
+
       var _setThrew = Module["_setThrew"] = function() {
         return (_setThrew = Module["_setThrew"] = Module["asm"]["setThrew"]).apply(null, arguments)
       };
@@ -14749,724 +12646,122 @@ var Love = (function() {
       var stackAlloc = Module["stackAlloc"] = function() {
         return (stackAlloc = Module["stackAlloc"] = Module["asm"]["stackAlloc"]).apply(null, arguments)
       };
-      var _memalign = Module["_memalign"] = function() {
-        return (_memalign = Module["_memalign"] = Module["asm"]["memalign"]).apply(null, arguments)
-      };
-      var _emscripten_main_browser_thread_id = Module["_emscripten_main_browser_thread_id"] = function() {
-        return (_emscripten_main_browser_thread_id = Module["_emscripten_main_browser_thread_id"] = Module["asm"]["emscripten_main_browser_thread_id"]).apply(null, arguments)
-      };
-      var ___pthread_tsd_run_dtors = Module["___pthread_tsd_run_dtors"] = function() {
-        return (___pthread_tsd_run_dtors = Module["___pthread_tsd_run_dtors"] = Module["asm"]["__pthread_tsd_run_dtors"]).apply(null, arguments)
-      };
-      var _emscripten_main_thread_process_queued_calls = Module["_emscripten_main_thread_process_queued_calls"] = function() {
-        return (_emscripten_main_thread_process_queued_calls = Module["_emscripten_main_thread_process_queued_calls"] = Module["asm"]["emscripten_main_thread_process_queued_calls"]).apply(null, arguments)
-      };
-      var _emscripten_current_thread_process_queued_calls = Module["_emscripten_current_thread_process_queued_calls"] = function() {
-        return (_emscripten_current_thread_process_queued_calls = Module["_emscripten_current_thread_process_queued_calls"] = Module["asm"]["emscripten_current_thread_process_queued_calls"]).apply(null, arguments)
-      };
-      var _usleep = Module["_usleep"] = function() {
-        return (_usleep = Module["_usleep"] = Module["asm"]["usleep"]).apply(null, arguments)
-      };
-      var _emscripten_register_main_browser_thread_id = Module["_emscripten_register_main_browser_thread_id"] = function() {
-        return (_emscripten_register_main_browser_thread_id = Module["_emscripten_register_main_browser_thread_id"] = Module["asm"]["emscripten_register_main_browser_thread_id"]).apply(null, arguments)
-      };
-      var _do_emscripten_dispatch_to_thread = Module["_do_emscripten_dispatch_to_thread"] = function() {
-        return (_do_emscripten_dispatch_to_thread = Module["_do_emscripten_dispatch_to_thread"] = Module["asm"]["do_emscripten_dispatch_to_thread"]).apply(null, arguments)
-      };
-      var _emscripten_async_run_in_main_thread = Module["_emscripten_async_run_in_main_thread"] = function() {
-        return (_emscripten_async_run_in_main_thread = Module["_emscripten_async_run_in_main_thread"] = Module["asm"]["emscripten_async_run_in_main_thread"]).apply(null, arguments)
-      };
-      var _emscripten_sync_run_in_main_thread = Module["_emscripten_sync_run_in_main_thread"] = function() {
-        return (_emscripten_sync_run_in_main_thread = Module["_emscripten_sync_run_in_main_thread"] = Module["asm"]["emscripten_sync_run_in_main_thread"]).apply(null, arguments)
-      };
-      var _emscripten_sync_run_in_main_thread_0 = Module["_emscripten_sync_run_in_main_thread_0"] = function() {
-        return (_emscripten_sync_run_in_main_thread_0 = Module["_emscripten_sync_run_in_main_thread_0"] = Module["asm"]["emscripten_sync_run_in_main_thread_0"]).apply(null, arguments)
-      };
-      var _emscripten_sync_run_in_main_thread_1 = Module["_emscripten_sync_run_in_main_thread_1"] = function() {
-        return (_emscripten_sync_run_in_main_thread_1 = Module["_emscripten_sync_run_in_main_thread_1"] = Module["asm"]["emscripten_sync_run_in_main_thread_1"]).apply(null, arguments)
-      };
-      var _emscripten_sync_run_in_main_thread_2 = Module["_emscripten_sync_run_in_main_thread_2"] = function() {
-        return (_emscripten_sync_run_in_main_thread_2 = Module["_emscripten_sync_run_in_main_thread_2"] = Module["asm"]["emscripten_sync_run_in_main_thread_2"]).apply(null, arguments)
-      };
-      var _emscripten_sync_run_in_main_thread_xprintf_varargs = Module["_emscripten_sync_run_in_main_thread_xprintf_varargs"] = function() {
-        return (_emscripten_sync_run_in_main_thread_xprintf_varargs = Module["_emscripten_sync_run_in_main_thread_xprintf_varargs"] = Module["asm"]["emscripten_sync_run_in_main_thread_xprintf_varargs"]).apply(null, arguments)
-      };
-      var _emscripten_sync_run_in_main_thread_3 = Module["_emscripten_sync_run_in_main_thread_3"] = function() {
-        return (_emscripten_sync_run_in_main_thread_3 = Module["_emscripten_sync_run_in_main_thread_3"] = Module["asm"]["emscripten_sync_run_in_main_thread_3"]).apply(null, arguments)
-      };
-      var _emscripten_sync_run_in_main_thread_4 = Module["_emscripten_sync_run_in_main_thread_4"] = function() {
-        return (_emscripten_sync_run_in_main_thread_4 = Module["_emscripten_sync_run_in_main_thread_4"] = Module["asm"]["emscripten_sync_run_in_main_thread_4"]).apply(null, arguments)
-      };
-      var _emscripten_sync_run_in_main_thread_5 = Module["_emscripten_sync_run_in_main_thread_5"] = function() {
-        return (_emscripten_sync_run_in_main_thread_5 = Module["_emscripten_sync_run_in_main_thread_5"] = Module["asm"]["emscripten_sync_run_in_main_thread_5"]).apply(null, arguments)
-      };
-      var _emscripten_sync_run_in_main_thread_6 = Module["_emscripten_sync_run_in_main_thread_6"] = function() {
-        return (_emscripten_sync_run_in_main_thread_6 = Module["_emscripten_sync_run_in_main_thread_6"] = Module["asm"]["emscripten_sync_run_in_main_thread_6"]).apply(null, arguments)
-      };
-      var _emscripten_sync_run_in_main_thread_7 = Module["_emscripten_sync_run_in_main_thread_7"] = function() {
-        return (_emscripten_sync_run_in_main_thread_7 = Module["_emscripten_sync_run_in_main_thread_7"] = Module["asm"]["emscripten_sync_run_in_main_thread_7"]).apply(null, arguments)
-      };
-      var _emscripten_run_in_main_runtime_thread_js = Module["_emscripten_run_in_main_runtime_thread_js"] = function() {
-        return (_emscripten_run_in_main_runtime_thread_js = Module["_emscripten_run_in_main_runtime_thread_js"] = Module["asm"]["emscripten_run_in_main_runtime_thread_js"]).apply(null, arguments)
-      };
-      var __emscripten_call_on_thread = Module["__emscripten_call_on_thread"] = function() {
-        return (__emscripten_call_on_thread = Module["__emscripten_call_on_thread"] = Module["asm"]["_emscripten_call_on_thread"]).apply(null, arguments)
-      };
-      var _emscripten_tls_init = Module["_emscripten_tls_init"] = function() {
-        return (_emscripten_tls_init = Module["_emscripten_tls_init"] = Module["asm"]["emscripten_tls_init"]).apply(null, arguments)
-      };
-      var dynCall_v = Module["dynCall_v"] = function() {
-        return (dynCall_v = Module["dynCall_v"] = Module["asm"]["dynCall_v"]).apply(null, arguments)
-      };
-      var dynCall_vi = Module["dynCall_vi"] = function() {
-        return (dynCall_vi = Module["dynCall_vi"] = Module["asm"]["dynCall_vi"]).apply(null, arguments)
-      };
-      var dynCall_vii = Module["dynCall_vii"] = function() {
-        return (dynCall_vii = Module["dynCall_vii"] = Module["asm"]["dynCall_vii"]).apply(null, arguments)
-      };
-      var dynCall_viii = Module["dynCall_viii"] = function() {
-        return (dynCall_viii = Module["dynCall_viii"] = Module["asm"]["dynCall_viii"]).apply(null, arguments)
-      };
-      var dynCall_viiii = Module["dynCall_viiii"] = function() {
-        return (dynCall_viiii = Module["dynCall_viiii"] = Module["asm"]["dynCall_viiii"]).apply(null, arguments)
-      };
-      var dynCall_viiiiiii = Module["dynCall_viiiiiii"] = function() {
-        return (dynCall_viiiiiii = Module["dynCall_viiiiiii"] = Module["asm"]["dynCall_viiiiiii"]).apply(null, arguments)
-      };
-      var dynCall_viiiiiiiiii = Module["dynCall_viiiiiiiiii"] = function() {
-        return (dynCall_viiiiiiiiii = Module["dynCall_viiiiiiiiii"] = Module["asm"]["dynCall_viiiiiiiiii"]).apply(null, arguments)
-      };
-      var dynCall_viiiiiiiiiiiiiii = Module["dynCall_viiiiiiiiiiiiiii"] = function() {
-        return (dynCall_viiiiiiiiiiiiiii = Module["dynCall_viiiiiiiiiiiiiii"] = Module["asm"]["dynCall_viiiiiiiiiiiiiii"]).apply(null, arguments)
-      };
-      var dynCall_i = Module["dynCall_i"] = function() {
-        return (dynCall_i = Module["dynCall_i"] = Module["asm"]["dynCall_i"]).apply(null, arguments)
-      };
-      var dynCall_ii = Module["dynCall_ii"] = function() {
-        return (dynCall_ii = Module["dynCall_ii"] = Module["asm"]["dynCall_ii"]).apply(null, arguments)
-      };
-      var dynCall_iii = Module["dynCall_iii"] = function() {
-        return (dynCall_iii = Module["dynCall_iii"] = Module["asm"]["dynCall_iii"]).apply(null, arguments)
-      };
-      var dynCall_iiii = Module["dynCall_iiii"] = function() {
-        return (dynCall_iiii = Module["dynCall_iiii"] = Module["asm"]["dynCall_iiii"]).apply(null, arguments)
-      };
-      var dynCall_iiiii = Module["dynCall_iiiii"] = function() {
-        return (dynCall_iiiii = Module["dynCall_iiiii"] = Module["asm"]["dynCall_iiiii"]).apply(null, arguments)
-      };
-      var dynCall_iiiiii = Module["dynCall_iiiiii"] = function() {
-        return (dynCall_iiiiii = Module["dynCall_iiiiii"] = Module["asm"]["dynCall_iiiiii"]).apply(null, arguments)
-      };
-      var dynCall_iiiiiii = Module["dynCall_iiiiiii"] = function() {
-        return (dynCall_iiiiiii = Module["dynCall_iiiiiii"] = Module["asm"]["dynCall_iiiiiii"]).apply(null, arguments)
-      };
-      var dynCall_iiiiiiii = Module["dynCall_iiiiiiii"] = function() {
-        return (dynCall_iiiiiiii = Module["dynCall_iiiiiiii"] = Module["asm"]["dynCall_iiiiiiii"]).apply(null, arguments)
-      };
-      var dynCall_iiiiiiiiiii = Module["dynCall_iiiiiiiiiii"] = function() {
-        return (dynCall_iiiiiiiiiii = Module["dynCall_iiiiiiiiiii"] = Module["asm"]["dynCall_iiiiiiiiiii"]).apply(null, arguments)
-      };
-      var dynCall_iiiiiiiiiiii = Module["dynCall_iiiiiiiiiiii"] = function() {
-        return (dynCall_iiiiiiiiiiii = Module["dynCall_iiiiiiiiiiii"] = Module["asm"]["dynCall_iiiiiiiiiiii"]).apply(null, arguments)
-      };
-      var dynCall_iiiiiiiiiiiii = Module["dynCall_iiiiiiiiiiiii"] = function() {
-        return (dynCall_iiiiiiiiiiiii = Module["dynCall_iiiiiiiiiiiii"] = Module["asm"]["dynCall_iiiiiiiiiiiii"]).apply(null, arguments)
-      };
-      var dynCall_iiiiij = Module["dynCall_iiiiij"] = function() {
-        return (dynCall_iiiiij = Module["dynCall_iiiiij"] = Module["asm"]["dynCall_iiiiij"]).apply(null, arguments)
-      };
-      var dynCall_jiiii = Module["dynCall_jiiii"] = function() {
-        return (dynCall_jiiii = Module["dynCall_jiiii"] = Module["asm"]["dynCall_jiiii"]).apply(null, arguments)
-      };
-      var dynCall_fiii = Module["dynCall_fiii"] = function() {
-        return (dynCall_fiii = Module["dynCall_fiii"] = Module["asm"]["dynCall_fiii"]).apply(null, arguments)
-      };
-      var dynCall_diii = Module["dynCall_diii"] = function() {
-        return (dynCall_diii = Module["dynCall_diii"] = Module["asm"]["dynCall_diii"]).apply(null, arguments)
-      };
-      var dynCall_viiiii = Module["dynCall_viiiii"] = function() {
-        return (dynCall_viiiii = Module["dynCall_viiiii"] = Module["asm"]["dynCall_viiiii"]).apply(null, arguments)
-      };
-      var dynCall_viiiiii = Module["dynCall_viiiiii"] = function() {
-        return (dynCall_viiiiii = Module["dynCall_viiiiii"] = Module["asm"]["dynCall_viiiiii"]).apply(null, arguments)
-      };
-      var dynCall_viiiji = Module["dynCall_viiiji"] = function() {
-        return (dynCall_viiiji = Module["dynCall_viiiji"] = Module["asm"]["dynCall_viiiji"]).apply(null, arguments)
-      };
-      var dynCall_viifi = Module["dynCall_viifi"] = function() {
-        return (dynCall_viifi = Module["dynCall_viifi"] = Module["asm"]["dynCall_viifi"]).apply(null, arguments)
-      };
-      var dynCall_viiiiiiiif = Module["dynCall_viiiiiiiif"] = function() {
-        return (dynCall_viiiiiiiif = Module["dynCall_viiiiiiiif"] = Module["asm"]["dynCall_viiiiiiiif"]).apply(null, arguments)
-      };
-      var dynCall_vif = Module["dynCall_vif"] = function() {
-        return (dynCall_vif = Module["dynCall_vif"] = Module["asm"]["dynCall_vif"]).apply(null, arguments)
-      };
-      var dynCall_fi = Module["dynCall_fi"] = function() {
-        return (dynCall_fi = Module["dynCall_fi"] = Module["asm"]["dynCall_fi"]).apply(null, arguments)
-      };
-      var dynCall_vidi = Module["dynCall_vidi"] = function() {
-        return (dynCall_vidi = Module["dynCall_vidi"] = Module["asm"]["dynCall_vidi"]).apply(null, arguments)
-      };
-      var dynCall_dii = Module["dynCall_dii"] = function() {
-        return (dynCall_dii = Module["dynCall_dii"] = Module["asm"]["dynCall_dii"]).apply(null, arguments)
-      };
-      var dynCall_viffff = Module["dynCall_viffff"] = function() {
-        return (dynCall_viffff = Module["dynCall_viffff"] = Module["asm"]["dynCall_viffff"]).apply(null, arguments)
-      };
-      var dynCall_viidddd = Module["dynCall_viidddd"] = function() {
-        return (dynCall_viidddd = Module["dynCall_viidddd"] = Module["asm"]["dynCall_viidddd"]).apply(null, arguments)
-      };
-      var dynCall_ji = Module["dynCall_ji"] = function() {
-        return (dynCall_ji = Module["dynCall_ji"] = Module["asm"]["dynCall_ji"]).apply(null, arguments)
-      };
-      var dynCall_iij = Module["dynCall_iij"] = function() {
-        return (dynCall_iij = Module["dynCall_iij"] = Module["asm"]["dynCall_iij"]).apply(null, arguments)
-      };
-      var dynCall_jiij = Module["dynCall_jiij"] = function() {
-        return (dynCall_jiij = Module["dynCall_jiij"] = Module["asm"]["dynCall_jiij"]).apply(null, arguments)
-      };
-      var dynCall_iiij = Module["dynCall_iiij"] = function() {
-        return (dynCall_iiij = Module["dynCall_iiij"] = Module["asm"]["dynCall_iiij"]).apply(null, arguments)
-      };
-      var dynCall_fii = Module["dynCall_fii"] = function() {
-        return (dynCall_fii = Module["dynCall_fii"] = Module["asm"]["dynCall_fii"]).apply(null, arguments)
-      };
-      var dynCall_iifff = Module["dynCall_iifff"] = function() {
-        return (dynCall_iifff = Module["dynCall_iifff"] = Module["asm"]["dynCall_iifff"]).apply(null, arguments)
-      };
-      var dynCall_viiij = Module["dynCall_viiij"] = function() {
-        return (dynCall_viiij = Module["dynCall_viiij"] = Module["asm"]["dynCall_viiij"]).apply(null, arguments)
-      };
-      var dynCall_iiifi = Module["dynCall_iiifi"] = function() {
-        return (dynCall_iiifi = Module["dynCall_iiifi"] = Module["asm"]["dynCall_iiifi"]).apply(null, arguments)
-      };
-      var dynCall_iiiifi = Module["dynCall_iiiifi"] = function() {
-        return (dynCall_iiiifi = Module["dynCall_iiiifi"] = Module["asm"]["dynCall_iiiifi"]).apply(null, arguments)
-      };
-      var dynCall_iiiif = Module["dynCall_iiiif"] = function() {
-        return (dynCall_iiiif = Module["dynCall_iiiif"] = Module["asm"]["dynCall_iiiif"]).apply(null, arguments)
-      };
-      var dynCall_iiiiif = Module["dynCall_iiiiif"] = function() {
-        return (dynCall_iiiiif = Module["dynCall_iiiiif"] = Module["asm"]["dynCall_iiiiif"]).apply(null, arguments)
-      };
-      var dynCall_iiiiiif = Module["dynCall_iiiiiif"] = function() {
-        return (dynCall_iiiiiif = Module["dynCall_iiiiiif"] = Module["asm"]["dynCall_iiiiiif"]).apply(null, arguments)
-      };
-      var dynCall_if = Module["dynCall_if"] = function() {
-        return (dynCall_if = Module["dynCall_if"] = Module["asm"]["dynCall_if"]).apply(null, arguments)
-      };
-      var dynCall_iif = Module["dynCall_iif"] = function() {
-        return (dynCall_iif = Module["dynCall_iif"] = Module["asm"]["dynCall_iif"]).apply(null, arguments)
-      };
-      var dynCall_viijii = Module["dynCall_viijii"] = function() {
-        return (dynCall_viijii = Module["dynCall_viijii"] = Module["asm"]["dynCall_viijii"]).apply(null, arguments)
-      };
-      var dynCall_ff = Module["dynCall_ff"] = function() {
-        return (dynCall_ff = Module["dynCall_ff"] = Module["asm"]["dynCall_ff"]).apply(null, arguments)
-      };
-      var dynCall_fff = Module["dynCall_fff"] = function() {
-        return (dynCall_fff = Module["dynCall_fff"] = Module["asm"]["dynCall_fff"]).apply(null, arguments)
-      };
-      var dynCall_ffff = Module["dynCall_ffff"] = function() {
-        return (dynCall_ffff = Module["dynCall_ffff"] = Module["asm"]["dynCall_ffff"]).apply(null, arguments)
-      };
-      var dynCall_fffff = Module["dynCall_fffff"] = function() {
-        return (dynCall_fffff = Module["dynCall_fffff"] = Module["asm"]["dynCall_fffff"]).apply(null, arguments)
-      };
-      var dynCall_di = Module["dynCall_di"] = function() {
-        return (dynCall_di = Module["dynCall_di"] = Module["asm"]["dynCall_di"]).apply(null, arguments)
-      };
-      var dynCall_didd = Module["dynCall_didd"] = function() {
-        return (dynCall_didd = Module["dynCall_didd"] = Module["asm"]["dynCall_didd"]).apply(null, arguments)
-      };
-      var dynCall_vid = Module["dynCall_vid"] = function() {
-        return (dynCall_vid = Module["dynCall_vid"] = Module["asm"]["dynCall_vid"]).apply(null, arguments)
-      };
-      var dynCall_vidd = Module["dynCall_vidd"] = function() {
-        return (dynCall_vidd = Module["dynCall_vidd"] = Module["asm"]["dynCall_vidd"]).apply(null, arguments)
-      };
-      var dynCall_fiiiif = Module["dynCall_fiiiif"] = function() {
-        return (dynCall_fiiiif = Module["dynCall_fiiiif"] = Module["asm"]["dynCall_fiiiif"]).apply(null, arguments)
-      };
-      var dynCall_iid = Module["dynCall_iid"] = function() {
-        return (dynCall_iid = Module["dynCall_iid"] = Module["asm"]["dynCall_iid"]).apply(null, arguments)
-      };
-      var dynCall_iiji = Module["dynCall_iiji"] = function() {
-        return (dynCall_iiji = Module["dynCall_iiji"] = Module["asm"]["dynCall_iiji"]).apply(null, arguments)
-      };
-      var dynCall_jiji = Module["dynCall_jiji"] = function() {
-        return (dynCall_jiji = Module["dynCall_jiji"] = Module["asm"]["dynCall_jiji"]).apply(null, arguments)
-      };
-      var dynCall_did = Module["dynCall_did"] = function() {
-        return (dynCall_did = Module["dynCall_did"] = Module["asm"]["dynCall_did"]).apply(null, arguments)
-      };
-      var dynCall_viddii = Module["dynCall_viddii"] = function() {
-        return (dynCall_viddii = Module["dynCall_viddii"] = Module["asm"]["dynCall_viddii"]).apply(null, arguments)
-      };
-      var dynCall_iiiiiiiiii = Module["dynCall_iiiiiiiiii"] = function() {
-        return (dynCall_iiiiiiiiii = Module["dynCall_iiiiiiiiii"] = Module["asm"]["dynCall_iiiiiiiiii"]).apply(null, arguments)
-      };
-      var dynCall_iiiiiiiii = Module["dynCall_iiiiiiiii"] = function() {
-        return (dynCall_iiiiiiiii = Module["dynCall_iiiiiiiii"] = Module["asm"]["dynCall_iiiiiiiii"]).apply(null, arguments)
-      };
-      var dynCall_jij = Module["dynCall_jij"] = function() {
-        return (dynCall_jij = Module["dynCall_jij"] = Module["asm"]["dynCall_jij"]).apply(null, arguments)
-      };
-      var dynCall_viif = Module["dynCall_viif"] = function() {
-        return (dynCall_viif = Module["dynCall_viif"] = Module["asm"]["dynCall_viif"]).apply(null, arguments)
-      };
-      var dynCall_fif = Module["dynCall_fif"] = function() {
-        return (dynCall_fif = Module["dynCall_fif"] = Module["asm"]["dynCall_fif"]).apply(null, arguments)
-      };
-      var dynCall_ij = Module["dynCall_ij"] = function() {
-        return (dynCall_ij = Module["dynCall_ij"] = Module["asm"]["dynCall_ij"]).apply(null, arguments)
-      };
-      var dynCall_iiiiiidii = Module["dynCall_iiiiiidii"] = function() {
-        return (dynCall_iiiiiidii = Module["dynCall_iiiiiidii"] = Module["asm"]["dynCall_iiiiiidii"]).apply(null, arguments)
-      };
-      var dynCall_viiiiiiiiiii = Module["dynCall_viiiiiiiiiii"] = function() {
-        return (dynCall_viiiiiiiiiii = Module["dynCall_viiiiiiiiiii"] = Module["asm"]["dynCall_viiiiiiiiiii"]).apply(null, arguments)
-      };
-      var dynCall_iidiiii = Module["dynCall_iidiiii"] = function() {
-        return (dynCall_iidiiii = Module["dynCall_iidiiii"] = Module["asm"]["dynCall_iidiiii"]).apply(null, arguments)
-      };
-      var dynCall_iiiiid = Module["dynCall_iiiiid"] = function() {
-        return (dynCall_iiiiid = Module["dynCall_iiiiid"] = Module["asm"]["dynCall_iiiiid"]).apply(null, arguments)
-      };
-      var dynCall_iiiiijj = Module["dynCall_iiiiijj"] = function() {
-        return (dynCall_iiiiijj = Module["dynCall_iiiiijj"] = Module["asm"]["dynCall_iiiiijj"]).apply(null, arguments)
-      };
-      var dynCall_iiiiiijj = Module["dynCall_iiiiiijj"] = function() {
-        return (dynCall_iiiiiijj = Module["dynCall_iiiiiijj"] = Module["asm"]["dynCall_iiiiiijj"]).apply(null, arguments)
-      };
-      var dynCall_vffff = Module["dynCall_vffff"] = function() {
-        return (dynCall_vffff = Module["dynCall_vffff"] = Module["asm"]["dynCall_vffff"]).apply(null, arguments)
-      };
-      var dynCall_vf = Module["dynCall_vf"] = function() {
-        return (dynCall_vf = Module["dynCall_vf"] = Module["asm"]["dynCall_vf"]).apply(null, arguments)
-      };
-      var dynCall_viiiiiiii = Module["dynCall_viiiiiiii"] = function() {
-        return (dynCall_viiiiiiii = Module["dynCall_viiiiiiii"] = Module["asm"]["dynCall_viiiiiiii"]).apply(null, arguments)
-      };
-      var dynCall_viiiiiiiii = Module["dynCall_viiiiiiiii"] = function() {
-        return (dynCall_viiiiiiiii = Module["dynCall_viiiiiiiii"] = Module["asm"]["dynCall_viiiiiiiii"]).apply(null, arguments)
-      };
-      var dynCall_vff = Module["dynCall_vff"] = function() {
-        return (dynCall_vff = Module["dynCall_vff"] = Module["asm"]["dynCall_vff"]).apply(null, arguments)
-      };
-      var dynCall_vfi = Module["dynCall_vfi"] = function() {
-        return (dynCall_vfi = Module["dynCall_vfi"] = Module["asm"]["dynCall_vfi"]).apply(null, arguments)
-      };
-      var dynCall_viff = Module["dynCall_viff"] = function() {
-        return (dynCall_viff = Module["dynCall_viff"] = Module["asm"]["dynCall_viff"]).apply(null, arguments)
-      };
-      var dynCall_vifff = Module["dynCall_vifff"] = function() {
-        return (dynCall_vifff = Module["dynCall_vifff"] = Module["asm"]["dynCall_vifff"]).apply(null, arguments)
-      };
-      var __growWasmMemory = Module["__growWasmMemory"] = function() {
-        return (__growWasmMemory = Module["__growWasmMemory"] = Module["asm"]["__growWasmMemory"]).apply(null, arguments)
-      };
 
-      function invoke_viiii(index, a1, a2, a3, a4) {
-        var sp = stackSave();
-        try {
-          dynCall_viiii(index, a1, a2, a3, a4)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_iii(index, a1, a2) {
-        var sp = stackSave();
-        try {
-          return dynCall_iii(index, a1, a2)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_iiiii(index, a1, a2, a3, a4) {
-        var sp = stackSave();
-        try {
-          return dynCall_iiiii(index, a1, a2, a3, a4)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_iiii(index, a1, a2, a3) {
-        var sp = stackSave();
-        try {
-          return dynCall_iiii(index, a1, a2, a3)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_vi(index, a1) {
-        var sp = stackSave();
-        try {
-          dynCall_vi(index, a1)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_vii(index, a1, a2) {
-        var sp = stackSave();
-        try {
-          dynCall_vii(index, a1, a2)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_v(index) {
-        var sp = stackSave();
-        try {
-          dynCall_v(index)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_ii(index, a1) {
-        var sp = stackSave();
-        try {
-          return dynCall_ii(index, a1)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_iiiiiii(index, a1, a2, a3, a4, a5, a6) {
-        var sp = stackSave();
-        try {
-          return dynCall_iiiiiii(index, a1, a2, a3, a4, a5, a6)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_iiiiii(index, a1, a2, a3, a4, a5) {
-        var sp = stackSave();
-        try {
-          return dynCall_iiiiii(index, a1, a2, a3, a4, a5)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_iiiiiiii(index, a1, a2, a3, a4, a5, a6, a7) {
-        var sp = stackSave();
-        try {
-          return dynCall_iiiiiiii(index, a1, a2, a3, a4, a5, a6, a7)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_iiiiiiiiiii(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10) {
-        var sp = stackSave();
-        try {
-          return dynCall_iiiiiiiiiii(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_iiiiiiiiiiiii(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) {
-        var sp = stackSave();
-        try {
-          return dynCall_iiiiiiiiiiiii(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_fiii(index, a1, a2, a3) {
-        var sp = stackSave();
-        try {
-          return dynCall_fiii(index, a1, a2, a3)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_diii(index, a1, a2, a3) {
-        var sp = stackSave();
-        try {
-          return dynCall_diii(index, a1, a2, a3)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_i(index) {
-        var sp = stackSave();
-        try {
-          return dynCall_i(index)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_viiiiiii(index, a1, a2, a3, a4, a5, a6, a7) {
-        var sp = stackSave();
-        try {
-          dynCall_viiiiiii(index, a1, a2, a3, a4, a5, a6, a7)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_iiiiiiiiiiii(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11) {
-        var sp = stackSave();
-        try {
-          return dynCall_iiiiiiiiiiii(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_viiiiiiiiii(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10) {
-        var sp = stackSave();
-        try {
-          dynCall_viiiiiiiiii(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_viii(index, a1, a2, a3) {
-        var sp = stackSave();
-        try {
-          dynCall_viii(index, a1, a2, a3)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_viiiiiiiiiiiiiii(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15) {
-        var sp = stackSave();
-        try {
-          dynCall_viiiiiiiiiiiiiii(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_iiiiij(index, a1, a2, a3, a4, a5, a6) {
-        var sp = stackSave();
-        try {
-          return dynCall_iiiiij(index, a1, a2, a3, a4, a5, a6)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-
-      function invoke_jiiii(index, a1, a2, a3, a4) {
-        var sp = stackSave();
-        try {
-          return dynCall_jiiii(index, a1, a2, a3, a4)
-        } catch (e) {
-          stackRestore(sp);
-          if (e !== e + 0 && e !== "longjmp") throw e;
-          _setThrew(1, 0)
-        }
-      }
-      Module["getMemory"] = getMemory;
-      Module["addRunDependency"] = addRunDependency;
-      Module["removeRunDependency"] = removeRunDependency;
-      Module["FS_createFolder"] = FS.createFolder;
-      Module["FS_createPath"] = FS.createPath;
-      Module["FS_createDataFile"] = FS.createDataFile;
-      Module["FS_createPreloadedFile"] = FS.createPreloadedFile;
-      Module["FS_createLazyFile"] = FS.createLazyFile;
-      Module["FS_createLink"] = FS.createLink;
-      Module["FS_createDevice"] = FS.createDevice;
-      Module["FS_unlink"] = FS.unlink;
-      Module["PThread"] = PThread;
-      Module["PThread"] = PThread;
-      Module["_pthread_self"] = _pthread_self;
-      Module["wasmMemory"] = wasmMemory;
-      Module["ExitStatus"] = ExitStatus;
-      var calledRun;
-
-      function ExitStatus(status) {
-        this.name = "ExitStatus";
-        this.message = "Program terminated with exit(" + status + ")";
-        this.status = status
-      }
-      var calledMain = false;
-      dependenciesFulfilled = function runCaller() {
-        if (!calledRun) run();
-        if (!calledRun) dependenciesFulfilled = runCaller
-      };
-
-      function callMain(args) {
-        var entryFunction = Module["_main"];
-        args = args || [];
-        var argc = args.length + 1;
-        var argv = stackAlloc((argc + 1) * 4);
-        GROWABLE_HEAP_I32()[argv >> 2] = allocateUTF8OnStack(thisProgram);
-        for (var i = 1; i < argc; i++) {
-          GROWABLE_HEAP_I32()[(argv >> 2) + i] = allocateUTF8OnStack(args[i - 1])
-        }
-        GROWABLE_HEAP_I32()[(argv >> 2) + argc] = 0;
-        try {
-          var ret = entryFunction(argc, argv);
-          exit(ret, true)
-        } catch (e) {
-          if (e instanceof ExitStatus) {
-            return
-          } else if (e == "unwind") {
-            noExitRuntime = true;
-            return
-          } else {
-            var toLog = e;
-            if (e && typeof e === "object" && e.stack) {
-              toLog = [e, e.stack]
+      function invoke() {}
+      var convert = {};
+      for (let k in asmLibraryArg) {
+        var v = asmLibraryArg[k];
+        if (v == invoke) {
+          convert[k] = 'dynCall_'+k.substring(7);
+          asmLibraryArg[k] = function() {
+            var func = convert[k];
+            var sp = stackSave();
+            try {
+              return Module.asm[func].apply(null, arguments)
+            } catch (e) {
+              stackRestore(sp);
+              if (e !== e + 0 && e !== "longjmp")
+                throw e;
+              _setThrew(1, 0)
             }
-            err("exception thrown: " + toLog);
-            quit_(1, e)
-          }
-        } finally {
-          calledMain = true
+          };
         }
       }
+      
+      
+      fetchwasm(asmLibraryArg, function(instance) {
+        Module.asm = instance;
+        //Module["getMemory"] = getMemory;
 
-      function run(args) {
-        args = args || arguments_;
-        if (runDependencies > 0) {
-          return
+        Module["ExitStatus"] = function (status) {
+          this.name = "ExitStatus";
+          this.message = "Program terminated with exit(" + status + ")";
+          this.status = status
         }
-        preRun();
-        if (runDependencies > 0) return;
-
-        function doRun() {
-          if (calledRun) return;
-          calledRun = true;
-          Module["calledRun"] = true;
-          if (ABORT) return;
-          initRuntime();
-          preMain();
+        
+        Module.run = function(args) {
+          args = args || [];
+          Module.done = false;
+          
+          Module.asm.__wasm_call_ctors()
           readyPromiseResolve(Module);
-          if (Module["onRuntimeInitialized"]) Module["onRuntimeInitialized"]();
-          if (shouldRunNow) callMain(args);
-          postRun()
-        }
-        if (Module["setStatus"]) {
-          Module["setStatus"]("Running...");
-          setTimeout(function() {
-            setTimeout(function() {
-              Module["setStatus"]("")
-            }, 1);
-            doRun()
-          }, 1)
-        } else {
-          doRun()
-        }
-      }
-      Module["run"] = run;
 
-      function exit(status, implicit) {
-        if (implicit && noExitRuntime && status === 0) {
-          return
-        }
-        if (noExitRuntime) {} else {
-          PThread.terminateAllThreads();
-          ABORT = true;
-          EXITSTATUS = status;
-          exitRuntime();
-          if (Module["onExit"]) Module["onExit"](status)
-        }
-        quit_(status, new ExitStatus(status))
-      }
-      if (Module["preInit"]) {
-        if (typeof Module["preInit"] == "function") Module["preInit"] = [Module["preInit"]];
-        while (Module["preInit"].length > 0) {
-          Module["preInit"].pop()()
-        }
-      }
-      var shouldRunNow = true;
-      if (Module["noInitialRun"]) shouldRunNow = false;
-      if (!ENVIRONMENT_IS_PTHREAD) noExitRuntime = true;
-      if (!ENVIRONMENT_IS_PTHREAD) {
-        run()
-      } else {
-        readyPromiseResolve(Module)
-      }
-      if (typeof ENVIRONMENT_IS_PTHREAD === "undefined" || !ENVIRONMENT_IS_PTHREAD) {
-        Module.addRunDependency("IDBFS_sync");
-        FS.mkdir("/home/web_user/love");
-        FS.mount(IDBFS, {}, "/home/web_user/love");
-        FS.syncfs(true, function(err) {
-          if (err) {
-            Module["printErr"](err)
-          } else {
-            Module.removeRunDependency("IDBFS_sync")
-          }
-        });
-        window.addEventListener("beforeunload", function(event) {
-          FS.syncfs(false, function(err) {
-            if (err) {
-              Module["printErr"](err)
+          if (typeof Module.postrun == 'function')
+            Module.postrun();
+
+          try {
+            // call main
+            var argc = args.length + 1;
+            var argv = stackAlloc((argc + 1) * 4);
+            HEAP32[argv >> 2] = allocateUTF8OnStack(Module.env['_']);
+            for (var i = 1; i < argc; i++) {
+              HEAP32[(argv >> 2) + i] = allocateUTF8OnStack(args[i - 1])
             }
-          })
-        })
-      }
+            HEAP32[(argv >> 2) + argc] = 0;
+            
+            var ret = Module.asm.main(argc, argv);
+            Module.exit(ret, true)
+          } catch (e) {
+            if (e instanceof Module.ExitStatus) {
+              return
+            } else if (e == "unwind") {
+              //Module.noexitruntime = true;
+              return
+            } else {
+              var toLog = e;
+              if (e && typeof e === "object" && e.stack) {
+                toLog = [e, e.stack]
+              }
+              Module.warn("exception thrown: " + toLog);
+              //Module.quit(1, e)
+              throw e;
+            }
+          }
+          /*
+          var ret = Module.asm.main(argc, argv);
+          Module.exit(ret)
+          */
+        }
+ 
+        //Module.noexitruntime = true;
+        Module.exit = function(status) {
+          if (status === null)
+            status = 0;
+          if (Module.done)
+            return;
+          Module.done = true;
 
+          // try to sync any pending file-system changes
+          Module.FS.syncfs(false, function(err) {
+            if (err)
+              Module.warn(err);
+            // disable the main loop
+            _emscripten_cancel_main_loop();
 
-      return Love.ready
+            if (Module["onexit"])
+              Module["onexit"](status)
+          });
+        }
+
+        if (typeof Module.prerun == "function")
+          Module.prerun();
+        
+        FS.syncfs(true, function(err) {
+          if (err)
+            Module.warn(err);
+          Module.run(Module.args);
+        });
+      });
+
+      //return Love.ready
+      return new Promise(function(resolve, reject) {
+        readyPromiseResolve = resolve;
+        readyPromiseReject = reject
+      });
     }
   );
 })();
+
 if (typeof exports === 'object' && typeof module === 'object')
   module.exports = Love;
 else if (typeof define === 'function' && define['amd'])
