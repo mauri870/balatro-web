@@ -295,4 +295,5 @@ if love.keyboard then
     _love_event_pump(...)
   end
 end
+require('random')
 require('storage')
