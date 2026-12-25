@@ -213,6 +213,7 @@ SOFTWARE.
       var list = [ uri ];
       list.push('lua/normalize1.lua');
       list.push('lua/normalize2.lua');
+      list.push('lua/storage.lua');
       list.push('11.5/love.wasm');
       var loaded = 0;
       var cache = {};
