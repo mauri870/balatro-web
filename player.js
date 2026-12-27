@@ -215,6 +215,7 @@ SOFTWARE.
       list.push('lua/normalize2.lua');
       list.push('lua/random.lua');
       list.push('lua/storage.lua');
+      list.push('lua/tutorial.lua');
       list.push('lua/threads.lua');
       // the page URL, as index.html passes the other options on the script tag
       if (new URL(window.location.href).searchParams.get('debug') == '1')

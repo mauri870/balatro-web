@@ -297,6 +297,7 @@ if love.keyboard then
 end
 require('random')
 require('storage')
+require('tutorial')
 require('threads')
 -- only fetched with ?debug=1
 pcall(require, 'watchdog')
