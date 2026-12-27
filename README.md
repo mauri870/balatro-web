@@ -2,6 +2,8 @@
 
 This project lets you play Balatro in your browser.
 
+![Balatro running in a browser](screenshot.jpg)
+
 It extracts the assets and code from the original game, applies patches, and runs it using a modified version of [love2D.js](https://github.com/2dengine/love.js).
 
 > You need to own an original copy of Balatro, such as the [Steam version](https://store.steampowered.com/app/2379780/Balatro/).
