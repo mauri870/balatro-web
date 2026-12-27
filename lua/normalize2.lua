@@ -298,6 +298,7 @@ end
 require('random')
 require('storage')
 require('tutorial')
+require('menu')
 require('threads')
 -- only fetched with ?debug=1
 pcall(require, 'watchdog')
