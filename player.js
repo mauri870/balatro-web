@@ -216,6 +216,9 @@ SOFTWARE.
       list.push('lua/random.lua');
       list.push('lua/storage.lua');
       list.push('lua/threads.lua');
+      // the page URL, as index.html passes the other options on the script tag
+      if (new URL(window.location.href).searchParams.get('debug') == '1')
+        list.push('lua/watchdog.lua');
       list.push('11.5/love.wasm');
       var loaded = 0;
       var cache = {};
